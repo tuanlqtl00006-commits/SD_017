@@ -22,9 +22,11 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -282,8 +284,19 @@ public class HoaDonChoService {
         HoaDonChiTiet ct = dongCua(h, idChiTiet);
         int sl = ct.getSoLuong() == null ? 0 : ct.getSoLuong();
         if (sl > 0) spctRepo.congTonKho(ct.getSanPhamChiTiet().getId(), sl);
+        Integer idBienThe = ct.getSanPhamChiTiet().getId();
         chiTietRepo.delete(ct);
         giaLucThem.xoa(ct.getId());
+        // Khi xóa dòng giá cũ làm dòng tiếp theo dồn lên đầu biến thể thì bỏ giaTruoc để mất chữ đỏ
+        chiTietRepo.findByHoaDon_IdOrderByIdAsc(h.getId()).stream()
+                .filter(x -> !x.getId().equals(ct.getId()) && x.getSanPhamChiTiet().getId().equals(idBienThe))
+                .findFirst()
+                .ifPresent(dauMoi -> {
+                    GiaLucThemKho.GiaLucThem nho = giaLucThem.lay(dauMoi.getId());
+                    if (nho != null && nho.giaTruoc() != null) {
+                        giaLucThem.luu(dauMoi.getId(), new GiaLucThemKho.GiaLucThem(nho.donGia(), nho.giaGoc(), nho.phanTram(), null));
+                    }
+                });
         return capNhatTong(h, giaHienTai());
     }
 
@@ -426,9 +439,11 @@ public class HoaDonChoService {
         long tong = 0;
         int soLuong = 0;
         boolean coGiaDoi = false;
+        Set<Integer> daCoBienThe = new HashSet<>();
         List<LocalDateTime> thoiDiems = List.of(h.getNgayTao() != null ? h.getNgayTao() : bayGio(), bayGio());
         for (HoaDonChiTiet ct : chiTietRepo.findByHoaDon_IdOrderByIdAsc(h.getId())) {
             SanPhamChiTiet c = ct.getSanPhamChiTiet();
+            boolean laDongDauBienThe = daCoBienThe.add(c.getId());
             Map<String, Object> d = new LinkedHashMap<>(banHangService.bienTheDto(c, gia.phanTram(), gia.anh()));
             long donGia = long0(ct.getDonGia());
             long giaMoi = gia.cua(c);
@@ -456,8 +471,8 @@ public class HoaDonChoService {
             d.put("giaGoc", giaGoc);
             d.put("phanTramGiam", phanTramGiam);
             d.put("giaDoi", giaMoi != donGia);
-            // Giá của biến thể ngay trước khi dòng này theo giá mới (chữ đỏ "giá cũ → giá mới", còn nguyên khi xóa dòng giá cũ)
-            d.put("giaTruocDoi", nho != null && nho.donGia() == donGia ? nho.giaTruoc() : null);
+            // Giá của biến thể ngay trước khi dòng này theo giá mới (chữ đỏ "giá cũ → giá mới"; dòng đầu của biến thể không hiện)
+            d.put("giaTruocDoi", !laDongDauBienThe && nho != null && nho.donGia() == donGia ? nho.giaTruoc() : null);
             // Tồn kho đọc lại từ CSDL: lệnh trừ kho có điều kiện chạy bằng câu UPDATE nên bản ghi đang giữ có thể là số cũ
             d.put("tonKho", spctRepo.findById(c.getId()).map(x -> x.getSoLuongTon() == null ? 0 : x.getSoLuongTon()).orElse(0));
             d.put("soLuong", ct.getSoLuong());

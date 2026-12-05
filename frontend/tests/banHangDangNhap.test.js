@@ -584,7 +584,7 @@ describe('Bán tại quầy (hóa đơn chờ lưu ở CSDL)', () => {
     expect(dong3.map((r) => r.find('[data-testid="bh-gia-doi"]').exists())).toEqual([false, true, true])
     expect(dong3[1].find('[data-testid="bh-gia-doi"]').text()).toBe('3.861.000 ₫ → 4.290.000 ₫')
     expect(dong3[2].find('[data-testid="bh-gia-doi"]').text()).toBe('4.290.000 ₫ → 4.000.000 ₫')
-    // Góp ý 23/11 (video): xóa dòng giá cũ thì dòng còn lại vẫn giữ chữ đỏ của mình (giá trước khi đổi lưu theo từng dòng)
+    // Xóa dòng đầu thì dòng thứ 2 dồn lên đầu và mất chữ đỏ; dòng thứ 3 vẫn giữ chữ đỏ cho tới khi nó cũng dồn lên đầu
     const xoa = async (i) => {
       await w.findAll('.bh-gio tbody tr')[i].find('button[title="Bỏ khỏi hóa đơn"]').trigger('click')
       await flushPromises()
@@ -592,10 +592,14 @@ describe('Bán tại quầy (hóa đơn chờ lưu ở CSDL)', () => {
       await flushPromises()
     }
     await xoa(0)
+    const sauXoa1 = w.findAll('.bh-gio tbody tr')
+    expect(sauXoa1).toHaveLength(2)
+    expect(sauXoa1[0].find('[data-testid="bh-gia-doi"]').exists()).toBe(false)
+    expect(sauXoa1[1].find('[data-testid="bh-gia-doi"]').text()).toBe('4.290.000 ₫ → 4.000.000 ₫')
     await xoa(0)
     const conLai = w.findAll('.bh-gio tbody tr')
     expect(conLai).toHaveLength(1)
-    expect(conLai[0].find('[data-testid="bh-gia-doi"]').text()).toBe('4.290.000 ₫ → 4.000.000 ₫')
+    expect(conLai[0].find('[data-testid="bh-gia-doi"]').exists()).toBe(false)
   })
 
   // Góp ý 23/11 (Task 1.1): một biến thể tách nhiều dòng thì nút + khóa / mở đồng loạt theo tổng số lượng so với tồn kho

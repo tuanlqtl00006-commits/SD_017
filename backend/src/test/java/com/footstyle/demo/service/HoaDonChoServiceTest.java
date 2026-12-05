@@ -398,9 +398,9 @@ class HoaDonChoServiceTest {
         assertEquals(30.0, moi.get("phanTramGiam"), "dòng thêm sau theo đợt mới");
     }
 
-    /** Góp ý 23/11: xóa dòng giá cũ thì dòng giá mới vẫn giữ "giá trước khi đổi" (chữ đỏ), khởi động lại backend vẫn còn. */
+    /** Xóa dòng giá cũ làm dòng giá mới dồn lên đầu biến thể thì bỏ "giá trước khi đổi" (mất chữ đỏ), khởi động lại backend vẫn mất. */
     @Test
-    void xoaDongGiaCu_dongGiaMoiVanGiuGiaTruoc(@org.junit.jupiter.api.io.TempDir java.nio.file.Path thuMuc) {
+    void xoaDongGiaCu_dongGiaMoiDonLenDauMatGiaTruoc(@org.junit.jupiter.api.io.TempDir java.nio.file.Path thuMuc) {
         service.setGiaLucThemKho(new GiaLucThemKho(thuMuc.toString()));
         Integer id = taoHoaDon();
         Integer idCu = (Integer) items(service.themSanPham(id, new HoaDonChoService.ThemSanPhamRequest(vot.getId(), 1))).get(0).get("id");
@@ -409,9 +409,9 @@ class HoaDonChoServiceTest {
         Map<String, Object> hd = service.xoaDong(id, idCu);
         assertEquals(1, items(hd).size());
         assertEquals(3_861_000L, items(hd).get(0).get("donGia"));
-        assertEquals(4_290_000L, items(hd).get(0).get("giaTruocDoi"), "xóa dòng giá cũ vẫn còn giá trước khi đổi");
+        assertNull(items(hd).get(0).get("giaTruocDoi"), "xóa dòng giá cũ -> dòng dồn lên đầu không còn giá trước khi đổi");
         service.setGiaLucThemKho(new GiaLucThemKho(thuMuc.toString())); // khởi động lại
-        assertEquals(4_290_000L, items(service.danhSach().get(0)).get(0).get("giaTruocDoi"));
+        assertNull(items(service.danhSach().get(0)).get(0).get("giaTruocDoi"));
     }
 
     /** 21/11: giá lúc thêm ghi ra tệp, khởi động lại backend (kho mới đọc lại tệp) dòng cũ vẫn đúng % + giá gốc của đợt cũ. */

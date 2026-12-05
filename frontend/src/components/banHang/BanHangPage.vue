@@ -370,11 +370,11 @@ const toiDaDong = (d) => Math.min(SO_LUONG_TOI_DA, Number(d.soLuong || 0) + khoB
 function chuGiaDoi(d) {
   const ds = dongCungBienThe(d).slice().sort((a, b) => Number(a.id) - Number(b.id))
   const truoc = ds.filter((x) => Number(x.id) < Number(d.id) && Number(x.donGia) !== Number(d.donGia))
-  // Ưu tiên giá trước khi đổi máy chủ đã lưu cho dòng (còn nguyên khi xóa dòng giá cũ - góp ý 23/11);
-  // dòng thêm trước khi có tính năng này thì so với dòng thêm trước trong giỏ
+  // Dòng đầu của biến thể (hoặc khi xóa dòng trên làm dòng dưới dồn lên đầu) không hiện chữ đỏ giá đổi
+  if (!truoc.length) return ''
   const giaTruoc = d.giaTruocDoi != null && Number(d.giaTruocDoi) !== Number(d.donGia)
     ? d.giaTruocDoi
-    : truoc.length ? truoc[truoc.length - 1].donGia : null
+    : truoc[truoc.length - 1].donGia
   return giaTruoc !== null ? `${formatMoney(giaTruoc)} → ${formatMoney(d.donGia)}` : ''
 }
 
