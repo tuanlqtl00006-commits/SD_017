@@ -66,8 +66,8 @@ const tinNhanChat = computed(() => {
 })
 const tgNhanChat = computed(() => tinNhanChat.value?.thoiGian ?? null)
 
-// Đếm ngược 30 phút tự động kết thúc nếu 2 bên không tương tác (giống thanh toán chuyển khoản)
-const HAN_TU_DONG_PHUT = 30
+// Đếm ngược 10 phút tự động kết thúc nếu 2 bên không tương tác (05/12: rút từ 30 phút; khớp HoTroService.TU_DONG_DONG_PHUT)
+const HAN_TU_DONG_PHUT = 10
 const bayGioHtt = ref(Date.now())
 let henDemHtt = null
 const mocTinCuoiHtt = computed(() => {
@@ -360,7 +360,7 @@ onBeforeUnmount(() => {
               <i class="bi bi-clock" aria-hidden="true"></i>
               <span>TG nhận chat: <strong>{{ formatNgayGio(tgNhanChat) }}</strong></span>
             </span>
-            <span v-if="dangMo && dangMo.cheDo !== CHE_DO.DA_DONG" class="htt-tg-dem d-inline-flex align-items-center gap-1" title="Tự động kết thúc nếu cả hai bên không nhắn tin sau 30 phút">
+            <span v-if="dangMo && dangMo.cheDo !== CHE_DO.DA_DONG" class="htt-tg-dem d-inline-flex align-items-center gap-1" title="Tự động kết thúc nếu cả hai bên không nhắn tin sau 10 phút">
               <i class="bi bi-clock me-1"></i>Tự đóng sau: <strong>{{ conLaiTextHtt }}</strong>
             </span>
             <span v-if="dangMo.cheDo === CHE_DO.DA_DONG" class="htt-tg-ket-thuc text-muted d-inline-flex align-items-center gap-1" title="Thời gian kết thúc">

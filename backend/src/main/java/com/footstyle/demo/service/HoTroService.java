@@ -61,8 +61,8 @@ public class HoTroService {
     static final int SO_HOI_THOAI_MOI_GIO = 5;
     static final int SO_TIN_KHACH_MOI_PHUT = 20;
     static final String TEN_TRO_LY = "Trợ lý ảo";
-    /** Cô review 14/11 [20:24–23:17]: phiên chat tự đóng sau khoảng 30 phút không có tin nhắn mới. */
-    public static final int TU_DONG_DONG_PHUT = 30;
+    /** Phiên chat tự đóng khi không có tin nhắn mới (cô review 14/11 [20:24–23:17] là 30 phút; 05/12 người dùng rút còn 10 phút). */
+    public static final int TU_DONG_DONG_PHUT = 10;
     /** Tin hệ thống ghi kết quả đánh giá bắt đầu bằng chữ này (dùng để biết khách đã đánh giá chưa, không cần thêm cột). */
     public static final String MO_DAU_DANH_GIA = "Khách đánh giá: ";
     static final Map<String, String> MUC_DO = Map.of("TOT", "Tốt", "BINH_THUONG", "Bình thường", "CHUA_TOT", "Chưa tốt");

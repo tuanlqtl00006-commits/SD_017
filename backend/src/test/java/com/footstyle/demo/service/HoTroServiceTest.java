@@ -328,7 +328,7 @@ class HoTroServiceTest {
     }
 
     @Test
-    void tuDongDong_sau30PhutKhongCoTinMoi_coNhanVienThiMoiDanhGia() {
+    void tuDongDong_sau10PhutKhongCoTinMoi_coNhanVienThiMoiDanhGia() {
         Map<String, Object> a = batDau("Lan", "0901000001");
         Integer idA = (Integer) a.get("id");
         String maA = (String) a.get("ma");
@@ -338,15 +338,15 @@ class HoTroServiceTest {
         XacThuc.xoa();
         Integer idB = (Integer) batDau("Hùng", "0912345678").get("id"); // chỉ trợ lý ảo
 
-        dongHo.tien(29 * 60);
-        assertEquals(0, service.tuDongDongPhienRanh(), "chưa đủ 30 phút");
+        dongHo.tien(9 * 60);
+        assertEquals(0, service.tuDongDongPhienRanh(), "chưa đủ 10 phút");
         dongHo.tien(60);
         assertEquals(2, service.tuDongDongPhienRanh());
         assertEquals(HoiThoai.DA_DONG, hoiThoai(idA).getCheDo());
         assertEquals(HoiThoai.DA_DONG, hoiThoai(idB).getCheDo());
 
         Map<String, Object> xemA = service.xemKhach(idA, maA, null);
-        assertTrue(String.valueOf(tin(xemA).get(tin(xemA).size() - 1).get("noiDung")).contains("không có tin nhắn mới trong 30 phút"));
+        assertTrue(String.valueOf(tin(xemA).get(tin(xemA).size() - 1).get("noiDung")).contains("không có tin nhắn mới trong 10 phút"));
         assertEquals(true, xemA.get("canDanhGia"), "có nhân viên tham gia: mời đánh giá");
         assertEquals(false, service.xemKhach(idB, hoiThoai(idB).getMaTruyCap(), null).get("canDanhGia"),
                 "chỉ trợ lý ảo: không cần đánh giá");

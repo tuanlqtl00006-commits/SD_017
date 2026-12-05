@@ -67,8 +67,8 @@ const { loi, cham, sua, batDauGui, datLoiMayChu } = useLoiForm(() => {
 const tatCaTin = computed(() => [...tin.value, ...tamThoi.value])
 const daDong = computed(() => cheDo.value === CHE_DO.DA_DONG)
 
-// Đếm ngược 30 phút tự động kết thúc nếu 2 bên không tương tác (giống thanh toán chuyển khoản)
-const HAN_TU_DONG_PHUT = 30
+// Đếm ngược 10 phút tự động kết thúc nếu 2 bên không tương tác (05/12: rút từ 30 phút; khớp HoTroService.TU_DONG_DONG_PHUT)
+const HAN_TU_DONG_PHUT = 10
 const bayGio = ref(Date.now())
 let henGioDem = null
 
