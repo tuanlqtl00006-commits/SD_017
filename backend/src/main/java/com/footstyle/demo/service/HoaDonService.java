@@ -359,6 +359,10 @@ public class HoaDonService {
         // Đơn đã hủy mà khách đã thanh toán tiền (chưa hoàn trả): nhân viên có nút "Xác nhận đã hoàn tiền"
         boolean canHoanTien = (trangThai == HoaDon.DA_HUY) && daThanhToan.compareTo(BigDecimal.ZERO) > 0;
         response.put("duocXacNhanHoanTien", canHoanTien);
+        // Kịch bản C: đơn Đã giao / Đã hoàn thành và đã thanh toán tiền hàng (> 0 sau khi trừ phí ship) -> cho phép Trả hàng / Hoàn tiền sau giao
+        boolean duocHoanTienSauGiao = (trangThai == HoaDon.DA_GIAO || trangThai == HoaDon.HOAN_THANH)
+                && daThanhToan.subtract(phiVanChuyen(hd)).compareTo(BigDecimal.ZERO) > 0;
+        response.put("duocHoanTienSauGiao", duocHoanTienSauGiao);
         // Đơn online Chờ xác nhận (chưa trừ kho) mà kho không còn đủ: bấm "Xác nhận" thì hiện popup hết hàng
         // (giữ hàng chờ nhập / gửi thư báo hết hàng / hủy đơn và hoàn tiền), góp ý 16/11 [05:20–06:47]
         List<String> dsThieuHang = !laTaiQuay(hd) && trangThai == HoaDon.CHO_XAC_NHAN ? danhSachThieuHang(hd) : List.of();
@@ -738,8 +742,8 @@ public class HoaDonService {
         return thieu;
     }
 
-    /** Hủy đơn: trả số lượng của từng dòng hóa đơn về tồn kho biến thể (gộp các dòng cùng biến thể). */
-    private void hoanTonKho(HoaDon hd) {
+    /** Hủy đơn / hoàn hàng sau giao: trả số lượng của từng dòng hóa đơn về tồn kho biến thể (gộp các dòng cùng biến thể). */
+    void hoanTonKho(HoaDon hd) {
         Map<Integer, SanPhamChiTiet> bienThe = new LinkedHashMap<>();
         Map<Integer, Integer> soLuongHoan = new HashMap<>();
         for (HoaDonChiTiet ct : hoaDonChiTietRepository.findByHoaDon_IdOrderByIdAsc(hd.getId())) {

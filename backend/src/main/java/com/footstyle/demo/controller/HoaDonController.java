@@ -135,4 +135,11 @@ public class HoaDonController {
                                                @RequestBody(required = false) HoaDonSuaService.XacNhanThanhToanRequest req) {
         return hoaDonSuaService.xacNhanHoanTien(id, req);
     }
+
+    /** Đơn Đã giao / Đã hoàn thành đã thanh toán: nhân viên xử lý trả hàng và hoàn tiền cho khách. */
+    @PostMapping("/{id}/hoan-tien-sau-giao")
+    public Map<String, Object> hoanTienSauGiao(@PathVariable Integer id,
+                                               @RequestBody(required = false) HoaDonSuaService.HoanTienSauGiaoRequest req) {
+        return hoaDonSuaService.hoanTienSauGiao(id, req);
+    }
 }

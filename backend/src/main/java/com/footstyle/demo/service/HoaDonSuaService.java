@@ -119,6 +119,15 @@ public class HoaDonSuaService {
     public record XacNhanThanhToanRequest(String maGiaoDich) {
     }
 
+    /** Trả hàng / hoàn tiền sau khi đơn đã giao hoặc đã hoàn thành (Kịch bản C). */
+    public record HoanTienSauGiaoRequest(
+            BigDecimal soTienHoan,
+            Integer idPhuongThucHoan,
+            String maGiaoDich,
+            Boolean hoanTonKho,
+            String lyDo) {
+    }
+
     @Transactional
     public Map<String, Object> suaDon(Integer id, SuaDonRequest req) {
         NguoiDung nd = XacThuc.nhanVien();
@@ -678,6 +687,98 @@ public class HoaDonSuaService {
                 + (email != null ? ". Đã gửi thư báo tới " + email : ""));
         lichSuRepo.save(ls);
         if (mailService != null && email != null) mailService.guiDaHoanTien(tenNhanThongBao(hd), email, hd.getMaHoaDon(), tien(tongDaTra), ma);
+
+        return hoaDonService.getChiTietHoaDon(hd.getId());
+    }
+
+    /**
+     * Trả hàng / hoàn tiền sau khi đơn Đã giao hoặc Đã hoàn thành:
+     * ghi khoản hoàn âm vào lich_su_thanh_toan, tùy chọn cộng lại tồn kho (bỏ chọn nếu hàng lỗi/hỏng),
+     * chuyển hóa đơn sang trạng thái HOAN_TIEN (mã 7), ghi lịch sử thao tác và gửi email báo khách nếu có.
+     */
+    @Transactional
+    public Map<String, Object> hoanTienSauGiao(Integer id, HoanTienSauGiaoRequest req) {
+        NguoiDung nd = XacThuc.nhanVien();
+        HoaDon hd = hoaDonRepo.findById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn."));
+        int tt = hd.getTrangThai() == null ? HoaDon.CHO_XAC_NHAN : hd.getTrangThai();
+        if (tt != HoaDon.DA_GIAO && tt != HoaDon.HOAN_THANH) {
+            throw ApiException.conflict("Chỉ hoàn tiền sau giao cho đơn đang ở trạng thái Đã giao hàng hoặc Đã hoàn thành.");
+        }
+        long tongDaTra = daTra(hd);
+        long phiShip = Integer.valueOf(HoaDon.TAI_QUAY).equals(hd.getLoaiDon()) || hd.getPhiVanChuyen() == null
+                ? 0L
+                : Math.max(0L, hd.getPhiVanChuyen().longValue());
+        long toiDaHoan = Math.max(0L, tongDaTra - phiShip);
+        if (toiDaHoan <= 0) {
+            throw ApiException.conflict("Đơn này không có tiền hàng để hoàn (phí vận chuyển không được hoàn lại sau khi đã giao).");
+        }
+        if (req == null) {
+            throw ApiException.badRequest("Thiếu thông tin hoàn tiền.");
+        }
+
+        LoiForm loi = new LoiForm();
+        long soTienHoan = req.soTienHoan() == null ? 0L : req.soTienHoan().longValue();
+        if (soTienHoan <= 0) {
+            loi.them("soTienHoan", "Số tiền hoàn phải lớn hơn 0.");
+        } else if (soTienHoan > toiDaHoan) {
+            loi.them("soTienHoan", "Số tiền hoàn tối đa là " + tien(toiDaHoan)
+                    + (phiShip > 0 ? " (không hoàn phí vận chuyển " + tien(phiShip) + ")." : "."));
+        }
+        String lyDo = gon(req.lyDo());
+        if (lyDo.isEmpty()) {
+            loi.them("lyDo", "Vui lòng nhập lý do hoàn tiền.");
+        } else if (lyDo.length() > 500) {
+            loi.them("lyDo", "Lý do hoàn tiền tối đa 500 ký tự.");
+        }
+        String ma = req.maGiaoDich() == null ? null : req.maGiaoDich().trim();
+        if (ma != null && ma.length() > 100) {
+            loi.them("maGiaoDich", "Mã giao dịch tối đa 100 ký tự.");
+        }
+        loi.nemNeuCoLoi();
+
+        boolean congTonKho = Boolean.TRUE.equals(req.hoanTonKho());
+        if (congTonKho) {
+            hoaDonService.hoanTonKho(hd);
+        }
+
+        Integer idPtHoan = req.idPhuongThucHoan() != null ? req.idPhuongThucHoan() : hd.getIdPhuongThucThanhToan();
+        String tenPt = Integer.valueOf(1).equals(idPtHoan) ? "Tiền mặt" : "Chuyển khoản";
+        LocalDateTime luc = bayGio();
+
+        LichSuThanhToan hoan = new LichSuThanhToan();
+        hoan.setHoaDon(hd);
+        hoan.setSoTien(BigDecimal.valueOf(soTienHoan).negate());
+        hoan.setMaGiaoDich(ma == null || ma.isEmpty() ? null : ma);
+        hoan.setThoiGian(luc);
+        hoan.setTrangThai(LichSuThanhToan.DA_THANH_TOAN);
+        hoan.setIdPhuongThucThanhToan(idPtHoan);
+        String moTaTt = "Hoàn tiền sau giao hàng (" + tenPt + "): " + lyDo
+                + (ma == null || ma.isEmpty() ? "" : " (mã GD hoàn: " + ma + ")");
+        hoan.setMoTa(moTaTt.length() > 500 ? moTaTt.substring(0, 500) : moTaTt);
+        thanhToanRepo.save(hoan);
+
+        hd.setTrangThai(HoaDon.HOAN_TIEN);
+        hd.setNgayCapNhat(luc);
+        ganNhanVienXuLy(hd, nd);
+        hoaDonRepo.save(hd);
+
+        String email = emailNhanThongBao(hd);
+        LichSuHoaDon ls = new LichSuHoaDon();
+        ls.setHoaDon(hd);
+        ls.setHanhDong("Hoàn tiền");
+        ls.setNguoiThaoTac(nd.hoTen() == null ? "Nhân viên" : nd.hoTen());
+        ls.setThoiGian(luc);
+        String moTaLs = "Hoàn trả " + tien(soTienHoan) + " (" + tenPt + ")"
+                + (ma == null || ma.isEmpty() ? "" : " · mã GD " + ma)
+                + " · Lý do: " + lyDo
+                + (congTonKho ? " · Đã cộng lại tồn kho" : " · Không cộng tồn kho (hàng lỗi/hỏng)")
+                + (email != null ? " · Đã gửi thư báo tới " + email : "");
+        ls.setMoTa(moTaLs.length() > 4000 ? moTaLs.substring(0, 4000) : moTaLs);
+        lichSuRepo.save(ls);
+
+        if (mailService != null && email != null) {
+            mailService.guiDaHoanTien(tenNhanThongBao(hd), email, hd.getMaHoaDon(), tien(soTienHoan), ma);
+        }
 
         return hoaDonService.getChiTietHoaDon(hd.getId());
     }

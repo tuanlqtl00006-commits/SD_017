@@ -107,6 +107,7 @@ class HoaDonSuaServiceTest {
         });
         SanPhamChiTietRepository spctRepo = KhoGia.tao(SanPhamChiTietRepository.class, (t, a) -> {
             if ("findById".equals(t)) return bienThes.stream().filter(c -> c.getId().equals(a[0])).findFirst();
+            if ("save".equals(t)) return a[0];
             if ("truTonKho".equals(t)) { // giống câu UPDATE có điều kiện: chỉ trừ khi còn đủ
                 SanPhamChiTiet b = bienThes.stream().filter(c -> c.getId().equals(a[0])).findFirst().orElseThrow();
                 int sl = (Integer) a[1];
@@ -453,5 +454,72 @@ class HoaDonSuaServiceTest {
         assertEquals(1, thanhToan.size());
         assertEquals(0, BigDecimal.valueOf(530_000).compareTo(thanhToan.get(0).getSoTien()));
         assertTrue(lichSu.get(lichSu.size() - 1).getHanhDong().contains("Xác nhận tiền COD"));
+    }
+
+    @Test
+    void hoanTienSauGiao_hoanThanh_congTonKho_vaGuiMail() {
+        List<String[]> thu = new ArrayList<>();
+        KhachHang kh = new KhachHang();
+        kh.setEmail("lan@gmail.com");
+        hd.setKhachHang(kh);
+        service.setMailService(new MailService(new MailServiceTest.NoiCap(null), "", "", "", "FootStyle", "") {
+            @Override
+            public void guiDaHoanTien(String hoTen, String email, String maHoaDon, String soTien, String maGiaoDich) {
+                thu.add(new String[] {email, maHoaDon, soTien, maGiaoDich});
+            }
+        });
+        daChuyenKhoan(530_000);
+        hd.setTrangThai(HoaDon.HOAN_THANH);
+        int tonTruoc = cau.getSoLuongTon();
+
+        Map<String, Object> kq = service.hoanTienSauGiao(1,
+                new HoaDonSuaService.HoanTienSauGiaoRequest(BigDecimal.valueOf(500_000), 2, "FT-HOAN-SG1", true, "Khách đổi ý trong 7 ngày"));
+
+        assertEquals(HoaDon.HOAN_TIEN, hd.getTrangThai());
+        assertEquals(tonTruoc + 2, cau.getSoLuongTon(), "cộng lại 2 sản phẩm vào tồn kho");
+        assertEquals(2, thanhToan.size());
+        assertEquals(0, BigDecimal.valueOf(-500_000).compareTo(thanhToan.get(1).getSoTien()));
+        assertEquals(LichSuThanhToan.DA_THANH_TOAN, thanhToan.get(1).getTrangThai());
+        assertEquals("Hoàn tiền", lichSu.get(lichSu.size() - 1).getHanhDong());
+        assertTrue(lichSu.get(lichSu.size() - 1).getMoTa().contains("Đã cộng lại tồn kho"));
+        assertEquals(1, thu.size());
+        assertEquals("500.000 ₫", thu.get(0)[2]);
+        assertEquals(Boolean.FALSE, kq.get("duocHoanTienSauGiao"));
+    }
+
+    @Test
+    void hoanTienSauGiao_hangLoi_khongCongTonKho() {
+        daChuyenKhoan(530_000);
+        hd.setTrangThai(HoaDon.DA_GIAO);
+        int tonTruoc = cau.getSoLuongTon();
+
+        service.hoanTienSauGiao(1,
+                new HoaDonSuaService.HoanTienSauGiaoRequest(BigDecimal.valueOf(500_000), 1, null, false, "Vợt lỗi khung"));
+
+        assertEquals(HoaDon.HOAN_TIEN, hd.getTrangThai());
+        assertEquals(tonTruoc, cau.getSoLuongTon(), "hàng lỗi không cộng lại tồn kho");
+        assertEquals(0, BigDecimal.valueOf(-500_000).compareTo(thanhToan.get(1).getSoTien()));
+        assertTrue(lichSu.get(lichSu.size() - 1).getMoTa().contains("Không cộng tồn kho"));
+    }
+
+    @Test
+    void hoanTienSauGiao_kiemTraTrangThaiVaDuLieu() {
+        // Đơn chưa giao -> không được hoàn sau giao
+        hd.setTrangThai(HoaDon.CHO_XAC_NHAN);
+        daChuyenKhoan(530_000);
+        assertThrows(ApiException.class, () -> service.hoanTienSauGiao(1,
+                new HoaDonSuaService.HoanTienSauGiaoRequest(BigDecimal.valueOf(500_000), 2, null, true, "Lý do")));
+
+        // Đơn Đã giao nhưng COD chưa thu tiền (daTra == 0) -> chặn
+        thanhToan.clear();
+        hd.setTrangThai(HoaDon.DA_GIAO);
+        assertThrows(ApiException.class, () -> service.hoanTienSauGiao(1,
+                new HoaDonSuaService.HoanTienSauGiaoRequest(BigDecimal.valueOf(500_000), 1, null, true, "Lý do")));
+
+        // Hoàn cả phí ship (530.000 > tiền hàng 500.000) + thiếu lý do -> báo lỗi form
+        daChuyenKhoan(530_000);
+        LoiTruong loi = new LoiTruong(assertThrows(ApiException.class, () -> service.hoanTienSauGiao(1,
+                new HoaDonSuaService.HoanTienSauGiaoRequest(BigDecimal.valueOf(530_000), 2, null, true, "   "))));
+        assertTrue(loi.co("soTienHoan") && loi.co("lyDo"));
     }
 }
