@@ -119,15 +119,6 @@ public class HoaDonSuaService {
     public record XacNhanThanhToanRequest(String maGiaoDich) {
     }
 
-    /** Trả hàng / hoàn tiền sau khi đơn đã giao hoặc đã hoàn thành (Kịch bản C). */
-    public record HoanTienSauGiaoRequest(
-            BigDecimal soTienHoan,
-            Integer idPhuongThucHoan,
-            String maGiaoDich,
-            Boolean hoanTonKho,
-            String lyDo) {
-    }
-
     @Transactional
     public Map<String, Object> suaDon(Integer id, SuaDonRequest req) {
         NguoiDung nd = XacThuc.nhanVien();
@@ -469,6 +460,29 @@ public class HoaDonSuaService {
         }
     }
 
+    /**
+     * Thử trừ tồn kho nguyên tử cho tất cả sản phẩm trong đơn; nếu có món hết hàng giữa chừng (tranh chấp đồng thời với quầy)
+     * thì hoàn lại các món vừa trừ và trả về false thay vì ném lỗi (tránh rollback lịch sử thanh toán của khách).
+     */
+    private boolean thuTruTonKho(HoaDon hd) {
+        Map<Integer, Integer> canTru = new LinkedHashMap<>();
+        for (HoaDonChiTiet ct : chiTietRepo.findByHoaDon_IdOrderByIdAsc(hd.getId())) {
+            SanPhamChiTiet spct = ct.getSanPhamChiTiet();
+            int sl = ct.getSoLuong() == null ? 0 : ct.getSoLuong();
+            if (spct == null || spct.getId() == null || sl <= 0) continue;
+            canTru.merge(spct.getId(), sl, Integer::sum);
+        }
+        List<Map.Entry<Integer, Integer>> daTru = new ArrayList<>();
+        for (Map.Entry<Integer, Integer> e : canTru.entrySet()) {
+            if (spctRepo.truTonKho(e.getKey(), e.getValue()) == 0) {
+                for (Map.Entry<Integer, Integer> d : daTru) spctRepo.congTonKho(d.getKey(), d.getValue());
+                return false;
+            }
+            daTru.add(e);
+        }
+        return true;
+    }
+
     /** Đơn online chuyển khoản: nhân viên đối chiếu sao kê rồi xác nhận đã nhận đủ tiền (ghi khoản đã thanh toán). */
     @Transactional
     public Map<String, Object> xacNhanThanhToan(Integer id, XacNhanThanhToanRequest req) {
@@ -511,11 +525,27 @@ public class HoaDonSuaService {
         ls.setMoTa("Đã nhận chuyển khoản " + tien(con) + (t.getMaGiaoDich() == null ? "" : " (mã GD " + t.getMaGiaoDich() + ")"));
         lichSuRepo.save(ls);
 
-        // Cô review 14/11 [30:53] ("tại sao lại là đã xác nhận?"): nhận tiền chỉ ghi "đã thanh toán", đơn vẫn Chờ xác nhận,
-        // nhân viên bấm "Xác nhận đơn" (lúc đó mới trừ kho).
+        if (chuaTruKho) {
+            truTonKho(hd);
+            hd.setTrangThai(HoaDon.DA_XAC_NHAN);
+            LichSuHoaDon lsXn = new LichSuHoaDon();
+            lsXn.setHoaDon(hd);
+            lsXn.setHanhDong("Đã xác nhận");
+            lsXn.setNguoiThaoTac(nd.hoTen() == null ? "Nhân viên" : nd.hoTen());
+            lsXn.setThoiGian(luc);
+            lsXn.setMoTa("Tự động xác nhận đơn sau khi xác nhận thanh toán chuyển khoản");
+            lichSuRepo.save(lsXn);
+        }
         ganNhanVienXuLy(hd, nd);
         hd.setNgayCapNhat(luc);
         hoaDonRepo.save(hd);
+        if (chuaTruKho && mailService != null) {
+            String email = emailNhanThongBao(hd);
+            if (email != null) {
+                mailService.guiCapNhatTrangThai(tenNhanThongBao(hd), email, hd.getMaHoaDon(), HoaDon.DA_XAC_NHAN,
+                        "Đã xác nhận thanh toán chuyển khoản", tien(hd.getThanhTien() == null ? 0 : hd.getThanhTien().longValue()), hd.getDiaChiGiaoHang());
+            }
+        }
         return hoaDonService.getChiTietHoaDon(hd.getId());
     }
 
@@ -692,98 +722,6 @@ public class HoaDonSuaService {
     }
 
     /**
-     * Trả hàng / hoàn tiền sau khi đơn Đã giao hoặc Đã hoàn thành:
-     * ghi khoản hoàn âm vào lich_su_thanh_toan, tùy chọn cộng lại tồn kho (bỏ chọn nếu hàng lỗi/hỏng),
-     * chuyển hóa đơn sang trạng thái HOAN_TIEN (mã 7), ghi lịch sử thao tác và gửi email báo khách nếu có.
-     */
-    @Transactional
-    public Map<String, Object> hoanTienSauGiao(Integer id, HoanTienSauGiaoRequest req) {
-        NguoiDung nd = XacThuc.nhanVien();
-        HoaDon hd = hoaDonRepo.findById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn."));
-        int tt = hd.getTrangThai() == null ? HoaDon.CHO_XAC_NHAN : hd.getTrangThai();
-        if (tt != HoaDon.DA_GIAO && tt != HoaDon.HOAN_THANH) {
-            throw ApiException.conflict("Chỉ hoàn tiền sau giao cho đơn đang ở trạng thái Đã giao hàng hoặc Đã hoàn thành.");
-        }
-        long tongDaTra = daTra(hd);
-        long phiShip = Integer.valueOf(HoaDon.TAI_QUAY).equals(hd.getLoaiDon()) || hd.getPhiVanChuyen() == null
-                ? 0L
-                : Math.max(0L, hd.getPhiVanChuyen().longValue());
-        long toiDaHoan = Math.max(0L, tongDaTra - phiShip);
-        if (toiDaHoan <= 0) {
-            throw ApiException.conflict("Đơn này không có tiền hàng để hoàn (phí vận chuyển không được hoàn lại sau khi đã giao).");
-        }
-        if (req == null) {
-            throw ApiException.badRequest("Thiếu thông tin hoàn tiền.");
-        }
-
-        LoiForm loi = new LoiForm();
-        long soTienHoan = req.soTienHoan() == null ? 0L : req.soTienHoan().longValue();
-        if (soTienHoan <= 0) {
-            loi.them("soTienHoan", "Số tiền hoàn phải lớn hơn 0.");
-        } else if (soTienHoan > toiDaHoan) {
-            loi.them("soTienHoan", "Số tiền hoàn tối đa là " + tien(toiDaHoan)
-                    + (phiShip > 0 ? " (không hoàn phí vận chuyển " + tien(phiShip) + ")." : "."));
-        }
-        String lyDo = gon(req.lyDo());
-        if (lyDo.isEmpty()) {
-            loi.them("lyDo", "Vui lòng nhập lý do hoàn tiền.");
-        } else if (lyDo.length() > 500) {
-            loi.them("lyDo", "Lý do hoàn tiền tối đa 500 ký tự.");
-        }
-        String ma = req.maGiaoDich() == null ? null : req.maGiaoDich().trim();
-        if (ma != null && ma.length() > 100) {
-            loi.them("maGiaoDich", "Mã giao dịch tối đa 100 ký tự.");
-        }
-        loi.nemNeuCoLoi();
-
-        boolean congTonKho = Boolean.TRUE.equals(req.hoanTonKho());
-        if (congTonKho) {
-            hoaDonService.hoanTonKho(hd);
-        }
-
-        Integer idPtHoan = req.idPhuongThucHoan() != null ? req.idPhuongThucHoan() : hd.getIdPhuongThucThanhToan();
-        String tenPt = Integer.valueOf(1).equals(idPtHoan) ? "Tiền mặt" : "Chuyển khoản";
-        LocalDateTime luc = bayGio();
-
-        LichSuThanhToan hoan = new LichSuThanhToan();
-        hoan.setHoaDon(hd);
-        hoan.setSoTien(BigDecimal.valueOf(soTienHoan).negate());
-        hoan.setMaGiaoDich(ma == null || ma.isEmpty() ? null : ma);
-        hoan.setThoiGian(luc);
-        hoan.setTrangThai(LichSuThanhToan.DA_THANH_TOAN);
-        hoan.setIdPhuongThucThanhToan(idPtHoan);
-        String moTaTt = "Hoàn tiền sau giao hàng (" + tenPt + "): " + lyDo
-                + (ma == null || ma.isEmpty() ? "" : " (mã GD hoàn: " + ma + ")");
-        hoan.setMoTa(moTaTt.length() > 500 ? moTaTt.substring(0, 500) : moTaTt);
-        thanhToanRepo.save(hoan);
-
-        hd.setTrangThai(HoaDon.HOAN_TIEN);
-        hd.setNgayCapNhat(luc);
-        ganNhanVienXuLy(hd, nd);
-        hoaDonRepo.save(hd);
-
-        String email = emailNhanThongBao(hd);
-        LichSuHoaDon ls = new LichSuHoaDon();
-        ls.setHoaDon(hd);
-        ls.setHanhDong("Hoàn tiền");
-        ls.setNguoiThaoTac(nd.hoTen() == null ? "Nhân viên" : nd.hoTen());
-        ls.setThoiGian(luc);
-        String moTaLs = "Hoàn trả " + tien(soTienHoan) + " (" + tenPt + ")"
-                + (ma == null || ma.isEmpty() ? "" : " · mã GD " + ma)
-                + " · Lý do: " + lyDo
-                + (congTonKho ? " · Đã cộng lại tồn kho" : " · Không cộng tồn kho (hàng lỗi/hỏng)")
-                + (email != null ? " · Đã gửi thư báo tới " + email : "");
-        ls.setMoTa(moTaLs.length() > 4000 ? moTaLs.substring(0, 4000) : moTaLs);
-        lichSuRepo.save(ls);
-
-        if (mailService != null && email != null) {
-            mailService.guiDaHoanTien(tenNhanThongBao(hd), email, hd.getMaHoaDon(), tien(soTienHoan), ma);
-        }
-
-        return hoaDonService.getChiTietHoaDon(hd.getId());
-    }
-
-    /**
      * Ngân hàng / cổng thanh toán báo "tiền đã vào tài khoản" (webhook): tự ghi khoản đã thanh toán cho đơn online chuyển khoản.
      * Không cần nhân viên đối chiếu sao kê. Idempotent theo `maGiaoDich` (webhook gửi lại thì không ghi trùng).
      *
@@ -871,12 +809,47 @@ public class HoaDonSuaService {
         ls.setMoTa(ghiChu.length() > 480 ? ghiChu.substring(0, 480) : ghiChu);
         lichSuRepo.save(ls);
 
-        // Cô review 14/11 [30:53]: không tự chuyển sang "Đã xác nhận" (người làm "HỆ THỐNG"). Tiền về chỉ ghi nhận đã thanh toán;
-        // đơn vẫn Chờ xác nhận, chưa trừ kho, nhân viên kiểm tra rồi bấm "Xác nhận đơn".
+        boolean daTuDongXacNhan = false;
+        if (chuaTruKho && conLai <= 0) {
+            if (thuTruTonKho(hd)) {
+                hd.setTrangThai(HoaDon.DA_XAC_NHAN);
+                LichSuHoaDon lsXn = new LichSuHoaDon();
+                lsXn.setHoaDon(hd);
+                lsXn.setHanhDong("Đã xác nhận");
+                lsXn.setNguoiThaoTac("Hệ thống");
+                lsXn.setThoiGian(luc);
+                lsXn.setMoTa("Tự động xác nhận đơn sau khi nhận đủ tiền chuyển khoản VietQR");
+                lichSuRepo.save(lsXn);
+                daTuDongXacNhan = true;
+            } else {
+                // Tranh chấp đồng thời: ngay lúc tiền về thì tại quầy vừa lấy món cuối -> giữ đơn Chờ xác nhận, không mất giao dịch tiền
+                List<String> thieu = danhSachThieuHang(hd);
+                String moTaThieu = "Khách đã chuyển khoản " + tien(soTien) + " nhưng sản phẩm vừa hết hàng: "
+                        + (thieu.isEmpty() ? "không đủ tồn kho" : String.join("; ", thieu))
+                        + ". Đơn được giữ ở Chờ xác nhận, đã gửi thư báo khách; nhân viên liên hệ khách để xử lý.";
+                LichSuHoaDon lsThieu = new LichSuHoaDon();
+                lsThieu.setHoaDon(hd);
+                lsThieu.setHanhDong(HANH_DONG_BAO_HET_HANG);
+                lsThieu.setNguoiThaoTac("Hệ thống");
+                lsThieu.setThoiGian(luc);
+                lsThieu.setMoTa(moTaThieu.length() > 4000 ? moTaThieu.substring(0, 4000) : moTaThieu);
+                lichSuRepo.save(lsThieu);
+                guiThuHetHang(hd, thieu.isEmpty() ? List.of("Sản phẩm trong đơn vừa hết hàng") : thieu, tien(soTien));
+            }
+        }
         hd.setNgayCapNhat(luc);
         hoaDonRepo.save(hd);
+        if (daTuDongXacNhan && mailService != null) {
+            String email = emailNhanThongBao(hd);
+            if (email != null) {
+                mailService.guiCapNhatTrangThai(tenNhanThongBao(hd), email, hd.getMaHoaDon(), HoaDon.DA_XAC_NHAN,
+                        "Đã nhận đủ tiền chuyển khoản VietQR", tien(hd.getThanhTien() == null ? 0 : hd.getThanhTien().longValue()), hd.getDiaChiGiaoHang());
+            }
+        }
 
-        return "Đã ghi nhận " + tien(soTien) + " cho đơn " + hd.getMaHoaDon() + (conLai > 0 ? " (còn thiếu " + tien(conLai) + ")" : "");
+        return "Đã ghi nhận " + tien(soTien) + " cho đơn " + hd.getMaHoaDon()
+                + (daTuDongXacNhan ? " và tự động xác nhận đơn" : "")
+                + (conLai > 0 ? " (còn thiếu " + tien(conLai) + ")" : "");
     }
 
     /**

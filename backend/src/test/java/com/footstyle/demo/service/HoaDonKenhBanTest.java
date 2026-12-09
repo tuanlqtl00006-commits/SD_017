@@ -78,4 +78,23 @@ class HoaDonKenhBanTest {
         assertEquals((long) ds(HoaDonService.KENH_ONLINE).size(), demOnl.get("tatCa"));
         assertEquals(service.demTheoTrangThai(null, null, null, null).get("tatCa"), demQuay.get("tatCa") + demOnl.get("tatCa"));
     }
+
+    @Test
+    void sapXepUuTien_donChoXacNhanLenDau() {
+        List<HoaDonRequest> tatCa = ds(null);
+        boolean daQuaChoXacNhan = false;
+        Integer idChoTruoc = null;
+        for (HoaDonRequest h : tatCa) {
+            boolean laCho = Integer.valueOf(com.footstyle.demo.entity.HoaDon.CHO_XAC_NHAN).equals(h.getTrangThai());
+            if (laCho) {
+                assertTrue(!daQuaChoXacNhan, "Đơn Chờ xác nhận (" + h.getMaHoaDon() + ") phải đứng trước mọi trạng thái khác");
+                if (idChoTruoc != null) {
+                    assertTrue(h.getId() > idChoTruoc, "Đơn Chờ xác nhận đặt trước (id nhỏ hơn) phải lên trước");
+                }
+                idChoTruoc = h.getId();
+            } else {
+                daQuaChoXacNhan = true;
+            }
+        }
+    }
 }

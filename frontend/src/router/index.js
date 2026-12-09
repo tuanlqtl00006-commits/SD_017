@@ -482,6 +482,18 @@ async function napTruocCacMan() {
     }
   }
 }
+router.afterEach((to) => {
+  if (typeof document === 'undefined') return
+  if (to.path === '/man-hinh-khach' || to.path === '/thanh-toan-gia-lap') {
+    document.title = to.meta?.title || 'FootStyle'
+    return
+  }
+  if (to.path.startsWith('/shop') || to.path === '/ho-tro') {
+    document.title = 'FootStyle - Shop'
+    return
+  }
+  document.title = 'FootStyle - Quản trị'
+})
 router.afterEach(napTruocCacMan)
 
 export default router

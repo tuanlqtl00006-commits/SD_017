@@ -81,8 +81,6 @@ function phuMoi(id = null) {
     chuyenKhoan: '',
     maGiaoDich: '',
     giaoHang: false,
-    phiShip: '', // số nhân viên gõ vào ô phí vận chuyển
-    phiShipTay: false, // true: nhân viên đã sửa ô phí; false: phí tự theo tỉnh
     nguoiNhan: { hoTen: '', sdt: '', tinhThanh: '', phuongXa: '', diaChiCuThe: '' },
   }
   if (id && daLuuPhu && daLuuPhu[id]) {
@@ -504,8 +502,6 @@ async function chonKhach(k) {
   if (!k) {
     if (phu[id]) {
       Object.assign(phu[id].nguoiNhan, { hoTen: '', sdt: '', tinhThanh: '', phuongXa: '', diaChiCuThe: '' })
-      phu[id].phiShip = ''
-      phu[id].phiShipTay = false
     }
     daChamGiao.value = false
     daChamSdtNhan.value = false
@@ -566,27 +562,14 @@ watch(
     henPhiShip = setTimeout(taiPhiShip, 500) // đang gõ số nhà thì chờ gõ xong mới hỏi
   },
 )
-// Ô phí vận chuyển: tự điền theo địa chỉ nhận, nhân viên sửa thì lấy số đã nhập; xóa trống ô thì về phí theo địa chỉ
-const coPhiNhapTay = computed(() => hd.value.p.giaoHang && hd.value.p.phiShipTay && hd.value.p.phiShip !== '')
+// Phí vận chuyển: cố định theo địa chỉ nhận (hoặc 0 nếu đạt ngưỡng miễn phí vận chuyển)
 const mienPhiShip = computed(() => hd.value.p.giaoHang && duocMienPhiVanChuyen(caiDatShip, tienHang.value))
-const phiShipDon = computed(() => (mienPhiShip.value ? 0 : coPhiNhapTay.value ? Number(hd.value.p.phiShip) : phiShipTheoDiaChi.value))
+const phiShipDon = computed(() => (mienPhiShip.value ? 0 : phiShipTheoDiaChi.value))
 const phiShip = computed(() => phiShipDon.value ?? 0)
-const goiYOPhiShip = computed(() =>
+const chuPhiShip = computed(() =>
   dangTinhPhiShip.value && phiShipTheoDiaChi.value === null
     ? 'Đang tính phí…'
     : phiShipTheoDiaChi.value === null ? 'Chưa tính phí' : phiShipTheoDiaChi.value ? formatMoney(phiShipTheoDiaChi.value) : 'Miễn phí',
-)
-function nhapPhiShip(v) {
-  hd.value.p.phiShip = v
-  hd.value.p.phiShipTay = true
-}
-watch(
-  () => [hd.value.id, hd.value.p.nguoiNhan.tinhThanh, hd.value.p.nguoiNhan.phuongXa],
-  ([id, tinh, phuong], [idCu, tinhCu, phuongCu]) => {
-    if (id !== idCu || (tinh === tinhCu && phuong === phuongCu)) return
-    hd.value.p.phiShip = ''
-    hd.value.p.phiShipTay = false
-  },
 )
 const diaChiGiao = computed(() => {
   const n = hd.value.p.nguoiNhan
@@ -619,8 +602,6 @@ async function dienNguoiNhan(epBuoc = false) {
   if (!h.khach) {
     if (epBuoc) {
       Object.assign(n, { hoTen: '', sdt: '', tinhThanh: '', phuongXa: '', diaChiCuThe: '' })
-      h.p.phiShip = ''
-      h.p.phiShipTay = false
       daChamGiao.value = false
       daChamSdtNhan.value = false
     }
@@ -632,8 +613,6 @@ async function dienNguoiNhan(epBuoc = false) {
     n.tinhThanh = ''
     n.phuongXa = ''
     n.diaChiCuThe = ''
-    h.p.phiShip = ''
-    h.p.phiShipTay = false
     daChamGiao.value = false
     daChamSdtNhan.value = false
   } else {
@@ -681,9 +660,6 @@ function apDungDiaChiGiao(dc) {
   n.tinhThanh = dc.tinhThanhPho || ''
   n.phuongXa = dc.phuongXa || ''
   n.diaChiCuThe = dc.diaChiCuThe || ''
-  // Reset phí tự nhập tay (nếu có) để phí giao tự tính lại theo tỉnh mới
-  hd.value.p.phiShip = ''
-  hd.value.p.phiShipTay = false
   daChamGiao.value = false
   daChamSdtNhan.value = false
   toast.success('Đã áp dụng địa chỉ giao hàng.')
@@ -1093,7 +1069,7 @@ async function thanhToan({ tuDong = false } = {}) {
             diaChi: p.nguoiNhan.diaChiCuThe.trim(),
             tinhThanh: p.nguoiNhan.tinhThanh,
             phuongXa: p.nguoiNhan.phuongXa,
-            phiVanChuyen: coPhiNhapTay.value && !mienPhiShip.value ? Number(p.phiShip) : null, // null: máy chủ tính (theo tỉnh, đạt ngưỡng thì miễn phí)
+            phiVanChuyen: null, // null: máy chủ tự tính theo địa chỉ, đạt ngưỡng thì miễn phí
           }
         : null,
     })
@@ -1413,8 +1389,8 @@ const soLuongTab = (h) => tongSoLuong(h.items)
                 {{ d.nhan }}<template v-if="d.khoa === 'tong-tien-hang'"> ({{ tongSoLuong(hd.gio) }} sản phẩm)</template><template v-if="d.ma"> ({{ d.ma }})</template>:
               </dt>
               <dd v-if="d.khoa === 'phi-van-chuyen' && mienPhiShip" class="bh-mien-phi-ship" data-testid="bh-mien-phi-ship" :title="`Đơn từ ${formatMoney(caiDatShip.mienPhiTu)} được miễn phí vận chuyển`">Miễn phí</dd>
-              <dd v-else-if="d.khoa === 'phi-van-chuyen'" class="bh-o-phi-ship" :title="soKmShip ? `Khoảng ${soKmShip} km từ cửa hàng (theo bản đồ)` : undefined">
-                <MoneyInput id="bh-phi-ship" small :model-value="hd.p.phiShipTay ? hd.p.phiShip : d.so || ''" aria-label="Phí vận chuyển" :placeholder="goiYOPhiShip" @update:model-value="nhapPhiShip" />
+              <dd v-else-if="d.khoa === 'phi-van-chuyen'" :class="{ 'bh-phi-ship-mo': d.so === null, 'bh-mien-phi-ship': d.so === 0 }" :title="soKmShip ? `Khoảng ${soKmShip} km từ cửa hàng (theo bản đồ)` : undefined">
+                {{ chuPhiShip }}
               </dd>
               <dd v-else-if="d.khoa === 'phieu'" class="bh-tien-giam">{{ d.so ? `-${formatMoney(d.so)}` : 'Không dùng phiếu' }}</dd>
               <dd v-else :class="{ 'bh-tien-giam-dot': d.dau === '-' }">{{ d.dau === '-' ? '-' : '' }}{{ formatMoney(d.so) }}</dd>
@@ -2229,8 +2205,9 @@ const soLuongTab = (h) => tongSoLuong(h.items)
 .bh-tong-don .bh-tien-giam-dot {
   color: #16a34a;
 }
-.bh-o-phi-ship .money-input {
-  width: 9rem;
+.bh-tong-don .bh-phi-ship-mo {
+  font-weight: 500;
+  color: var(--fs-muted, #64748b);
 }
 .bh-dong-phu {
   min-height: 2rem;

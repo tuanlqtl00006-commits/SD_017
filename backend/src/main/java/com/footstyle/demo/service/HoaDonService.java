@@ -155,6 +155,30 @@ public class HoaDonService {
         return ketQua;
     }
 
+    /**
+     * Sắp xếp danh sách hóa đơn:
+     * 1) Chờ xác nhận lên đầu (đơn cũ đặt trước lên trước - id tăng dần, FIFO) để nhân viên quản lý thấy và xử lý ngay.
+     * 2) Các đơn đang chờ xử lý (Đã xác nhận, Chờ lấy hàng, Đang giao, Đã giao) ở giữa (đơn cũ lên trước - id tăng dần, FIFO).
+     * 3) Các đơn đã kết thúc (Hoàn thành, Đã hủy, Hoàn tiền, Giao thất bại) xuống cuối (mới nhất lên trước - id giảm dần).
+     */
+    private static Specification<HoaDon> sapXepUuTienChoXacNhan(Specification<HoaDon> loc) {
+        return (root, query, cb) -> {
+            if (query != null && query.getResultType() != Long.class && query.getResultType() != long.class) {
+                var dangXuLy = root.get("trangThai").in(
+                        HoaDon.DA_XAC_NHAN, HoaDon.CHO_LAY_HANG, HoaDon.DANG_GIAO, HoaDon.DA_GIAO);
+                var nhomUuTien = cb.<Integer>selectCase()
+                        .when(cb.equal(root.get("trangThai"), HoaDon.CHO_XAC_NHAN), 0)
+                        .when(dangXuLy, 1)
+                        .otherwise(2);
+                var thuTuTrongNhom = cb.<Integer>selectCase()
+                        .when(cb.or(cb.equal(root.get("trangThai"), HoaDon.CHO_XAC_NHAN), dangXuLy), root.get("id"))
+                        .otherwise(cb.neg(root.get("id")));
+                query.orderBy(cb.asc(nhomUuTien), cb.asc(thuTuTrongNhom));
+            }
+            return loc.toPredicate(root, query, cb);
+        };
+    }
+
     @Transactional(readOnly = true)
     public Page<HoaDonRequest> getDanhSachCoLoc(String maHoaDon, LocalDate tuNgay, LocalDate denNgay,
                                                 Integer loaiDon, Integer trangThai, Pageable pageable) {
@@ -164,7 +188,10 @@ public class HoaDonService {
     @Transactional(readOnly = true)
     public Page<HoaDonRequest> getDanhSachCoLoc(String maHoaDon, LocalDate tuNgay, LocalDate denNgay,
                                                 Integer loaiDon, Integer trangThai, String kenh, Pageable pageable) {
-        Specification<HoaDon> spec = boLoc(maHoaDon, tuNgay, denNgay, loaiDon, trangThai, kenh);
+        Specification<HoaDon> loc = boLoc(maHoaDon, tuNgay, denNgay, loaiDon, trangThai, kenh);
+        Specification<HoaDon> spec = (pageable == null || pageable.getSort().isUnsorted())
+                ? sapXepUuTienChoXacNhan(loc)
+                : loc;
         Page<HoaDon> trang = hoaDonRepository.findAll(spec, pageable);
         // Đơn giao hàng nhưng bán tại quầy (ít): một câu truy vấn cho cả trang, chỉ hỏi khi trang có đơn giao hàng
         java.util.Set<Integer> giaoHangTaiQuay = trang.getContent().stream().anyMatch(h -> Integer.valueOf(HoaDon.GIAO_HANG).equals(h.getLoaiDon()))
@@ -359,10 +386,6 @@ public class HoaDonService {
         // Đơn đã hủy mà khách đã thanh toán tiền (chưa hoàn trả): nhân viên có nút "Xác nhận đã hoàn tiền"
         boolean canHoanTien = (trangThai == HoaDon.DA_HUY) && daThanhToan.compareTo(BigDecimal.ZERO) > 0;
         response.put("duocXacNhanHoanTien", canHoanTien);
-        // Kịch bản C: đơn Đã giao / Đã hoàn thành và đã thanh toán tiền hàng (> 0 sau khi trừ phí ship) -> cho phép Trả hàng / Hoàn tiền sau giao
-        boolean duocHoanTienSauGiao = (trangThai == HoaDon.DA_GIAO || trangThai == HoaDon.HOAN_THANH)
-                && daThanhToan.subtract(phiVanChuyen(hd)).compareTo(BigDecimal.ZERO) > 0;
-        response.put("duocHoanTienSauGiao", duocHoanTienSauGiao);
         // Đơn online Chờ xác nhận (chưa trừ kho) mà kho không còn đủ: bấm "Xác nhận" thì hiện popup hết hàng
         // (giữ hàng chờ nhập / gửi thư báo hết hàng / hủy đơn và hoàn tiền), góp ý 16/11 [05:20–06:47]
         List<String> dsThieuHang = !laTaiQuay(hd) && trangThai == HoaDon.CHO_XAC_NHAN ? danhSachThieuHang(hd) : List.of();
@@ -742,8 +765,8 @@ public class HoaDonService {
         return thieu;
     }
 
-    /** Hủy đơn / hoàn hàng sau giao: trả số lượng của từng dòng hóa đơn về tồn kho biến thể (gộp các dòng cùng biến thể). */
-    void hoanTonKho(HoaDon hd) {
+    /** Hủy đơn: trả số lượng của từng dòng hóa đơn về tồn kho biến thể (gộp các dòng cùng biến thể). */
+    private void hoanTonKho(HoaDon hd) {
         Map<Integer, SanPhamChiTiet> bienThe = new LinkedHashMap<>();
         Map<Integer, Integer> soLuongHoan = new HashMap<>();
         for (HoaDonChiTiet ct : hoaDonChiTietRepository.findByHoaDon_IdOrderByIdAsc(hd.getId())) {

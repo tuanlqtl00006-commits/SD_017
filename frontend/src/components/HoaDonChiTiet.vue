@@ -407,78 +407,6 @@ async function xacNhanHoanTien() {
     dangXacNhanHoan.value = false
   }
 }
-
-/* ----- Trả hàng / Hoàn tiền sau khi đã giao hoặc đã hoàn thành (Kịch bản C) ----- */
-const hoanSauGiao = reactive({
-  open: false,
-  dang: false,
-  soTienHoan: 0,
-  idPhuongThucHoan: 2,
-  maGiaoDich: '',
-  hoanTonKho: true,
-  lyDo: '',
-  error: '',
-})
-const phiShipDon = computed(() => Number(hd.value?.phiVanChuyen ?? 0))
-const tienHoanToiDa = computed(() => Math.max(0, daThanhToan.value - phiShipDon.value))
-
-function moHoanTienSauGiao() {
-  hoanSauGiao.soTienHoan = tienHoanToiDa.value
-  hoanSauGiao.idPhuongThucHoan = Number(hd.value?.idPhuongThucThanhToan) === 1 ? 1 : 2
-  hoanSauGiao.maGiaoDich = ''
-  hoanSauGiao.hoanTonKho = true
-  hoanSauGiao.lyDo = ''
-  hoanSauGiao.error = ''
-  hoanSauGiao.open = true
-}
-
-function chonGoiYLyDoHoan(lyDo, congKho) {
-  hoanSauGiao.lyDo = lyDo
-  hoanSauGiao.hoanTonKho = congKho
-  hoanSauGiao.error = ''
-}
-
-async function xacNhanHoanTienSauGiao() {
-  if (hoanSauGiao.dang) return
-  const soTien = Number(hoanSauGiao.soTienHoan)
-  const lyDo = hoanSauGiao.lyDo.trim()
-  if (!Number.isFinite(soTien) || soTien <= 0 || soTien > tienHoanToiDa.value) {
-    hoanSauGiao.error = `Số tiền hoàn phải lớn hơn 0 và tối đa ${formatMoney(tienHoanToiDa.value)}${phiShipDon.value > 0 ? ' (không hoàn phí vận chuyển)' : ''}.`
-    return
-  }
-  if (!lyDo) {
-    hoanSauGiao.error = 'Vui lòng nhập lý do hoàn tiền.'
-    return
-  }
-  if (
-    !(await hoiXacNhan({
-      title: 'Xác nhận trả hàng / hoàn tiền',
-      message: `Hoàn trả ${formatMoney(soTien)} cho đơn ${hd.value.maHoaDon} và chuyển sang trạng thái Hoàn tiền? Thao tác này không hoàn tác được.`,
-      confirmText: 'Xác nhận hoàn tiền',
-      variant: 'danger',
-    }))
-  ) {
-    return
-  }
-  hoanSauGiao.dang = true
-  hoanSauGiao.error = ''
-  try {
-    const res = await api.post(`/hoa-don/${idHoaDon}/hoan-tien-sau-giao`, {
-      soTienHoan: soTien,
-      idPhuongThucHoan: Number(hoanSauGiao.idPhuongThucHoan),
-      maGiaoDich: Number(hoanSauGiao.idPhuongThucHoan) === 2 ? hoanSauGiao.maGiaoDich.trim() || null : null,
-      hoanTonKho: Boolean(hoanSauGiao.hoanTonKho),
-      lyDo,
-    })
-    setData(res.data)
-    hoanSauGiao.open = false
-    toast.success(`Đã hoàn trả ${formatMoney(soTien)} cho đơn ${hd.value.maHoaDon}.`)
-  } catch (e) {
-    hoanSauGiao.error = e.message || 'Không thực hiện được hoàn tiền.'
-  } finally {
-    hoanSauGiao.dang = false
-  }
-}
 /* ----- Xác nhận đơn online bị thiếu hàng: popup thay cho nút "Báo hết hàng cho khách" (góp ý 16/11 [05:20–06:47]) -----
  * Giữ hàng / chờ nhập thêm: đóng popup, đơn giữ Chờ xác nhận.
  * Gửi mail báo hết hàng: thư chăm sóc khách, đơn KHÔNG hủy (luồng 14/11).
@@ -609,9 +537,6 @@ const daThanhToan = computed(() => Number(data.value?.daThanhToan ?? 0))
 
           <button v-if="data.duocXacNhanHoanTien" type="button" class="ad-btn btn-warning text-dark fw-medium" data-testid="hd-xac-nhan-hoan-tien" :disabled="dangXacNhanHoan" @click="moXacNhanHoan = true">
             <i class="bi bi-cash-stack" aria-hidden="true"></i> Xác nhận đã hoàn tiền
-          </button>
-          <button v-if="data.duocHoanTienSauGiao" type="button" class="ad-btn btn-warning text-dark fw-medium" data-testid="hd-hoan-tien-sau-giao" :disabled="hoanSauGiao.dang" @click="moHoanTienSauGiao">
-            <i class="bi bi-arrow-return-left" aria-hidden="true"></i> Trả hàng / Hoàn tiền
           </button>
           <button type="button" class="ad-btn" @click="showLichSu = true">
             <i class="bi bi-clock-history" aria-hidden="true"></i> Lịch sử thao tác
@@ -762,83 +687,6 @@ const daThanhToan = computed(() => Number(data.value?.daThanhToan ?? 0))
         <button type="button" class="ad-btn ad-btn-primary" :disabled="dangXacNhanHoan" @click="xacNhanHoanTien">
           <span v-if="dangXacNhanHoan" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
           Xác nhận đã hoàn tiền
-        </button>
-      </template>
-    </BaseModal>
-
-    <!-- Hộp thoại: Trả hàng / Hoàn tiền sau khi giao (Kịch bản C) -->
-    <BaseModal v-if="hoanSauGiao.open" title="Trả hàng &amp; Hoàn tiền" size="md" static-backdrop @close="hoanSauGiao.open = false">
-      <div class="d-flex flex-column gap-3" data-testid="hd-modal-hoan-sau-giao">
-        <div>
-          <label class="form-label small fw-semibold" for="hd-hoan-so-tien">
-            Số tiền hoàn cho khách <span class="text-danger">*</span>
-          </label>
-          <input
-            id="hd-hoan-so-tien"
-            v-model.number="hoanSauGiao.soTienHoan"
-            type="number"
-            min="1000"
-            :max="tienHoanToiDa"
-            step="1000"
-            class="form-control"
-            @input="hoanSauGiao.error = ''"
-          />
-        </div>
-
-        <div class="row g-2">
-          <div class="col-sm-6">
-            <label class="form-label small fw-semibold" for="hd-hoan-pt">Phương thức hoàn</label>
-            <select id="hd-hoan-pt" v-model.number="hoanSauGiao.idPhuongThucHoan" class="form-select">
-              <option :value="2">Chuyển khoản ngân hàng</option>
-              <option :value="1">Tiền mặt tại quầy</option>
-            </select>
-          </div>
-          <div v-if="hoanSauGiao.idPhuongThucHoan === 2" class="col-sm-6">
-            <label class="form-label small fw-semibold" for="hd-hoan-ma-gd">Mã giao dịch (nếu có)</label>
-            <input
-              id="hd-hoan-ma-gd"
-              v-model="hoanSauGiao.maGiaoDich"
-              type="text"
-              class="form-control"
-              maxlength="100"
-              placeholder="VD: FT26120899123"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label class="form-label small fw-semibold" for="hd-hoan-ly-do">
-            Lý do hoàn tiền <span class="text-danger">*</span>
-          </label>
-          <div class="d-flex flex-wrap gap-1 mb-2">
-            <button type="button" class="btn btn-sm btn-outline-secondary" @click="chonGoiYLyDoHoan('Khách đổi ý trong 7 ngày, hàng còn nguyên tem', true)">
-              Khách đổi ý (hàng nguyên)
-            </button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" @click="chonGoiYLyDoHoan('Sản phẩm lỗi/hỏng do nhà sản xuất', false)">
-              Hàng lỗi/hỏng
-            </button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" @click="chonGoiYLyDoHoan('Giao nhầm phiên bản sản phẩm', true)">
-              Giao nhầm phiên bản
-            </button>
-          </div>
-          <textarea
-            id="hd-hoan-ly-do"
-            v-model="hoanSauGiao.lyDo"
-            class="form-control"
-            rows="2"
-            maxlength="500"
-            placeholder="Nhập lý do trả hàng / hoàn tiền..."
-            @input="hoanSauGiao.error = ''"
-          ></textarea>
-        </div>
-
-        <div v-if="hoanSauGiao.error" class="ad-error" role="alert">{{ hoanSauGiao.error }}</div>
-      </div>
-      <template #footer>
-        <button type="button" class="ad-btn" :disabled="hoanSauGiao.dang" @click="hoanSauGiao.open = false">Đóng</button>
-        <button type="button" class="ad-btn ad-btn-danger" data-testid="hd-hoan-sau-giao-ok" :disabled="hoanSauGiao.dang" @click="xacNhanHoanTienSauGiao">
-          <span v-if="hoanSauGiao.dang" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
-          Xác nhận hoàn tiền
         </button>
       </template>
     </BaseModal>

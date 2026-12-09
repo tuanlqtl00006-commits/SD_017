@@ -11,7 +11,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
 
@@ -35,8 +34,8 @@ public class HoaDonController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "5") int size) {
 
-        // Sắp xếp đơn đặt mới nhất xuống cuối danh sách (đơn cũ lên đầu) để ưu tiên xử lý cho khách đặt trước (FIFO)
-        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 2000), Sort.by("id").ascending());
+        // Sắp xếp ưu tiên trong HoaDonService: Chờ xác nhận lên đầu (FIFO), tiếp đến đơn đang xử lý, cuối cùng là đơn hoàn thành / đã hủy
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 2000));
         Page<HoaDonRequest> responsePage = hoaDonService.getDanhSachCoLoc(maHoaDon, tuNgay, denNgay, loaiDon, trangThai, kenh, pageable);
 
         Map<String, Object> responseMap = new HashMap<>();
@@ -134,12 +133,5 @@ public class HoaDonController {
     public Map<String, Object> xacNhanHoanTien(@PathVariable Integer id,
                                                @RequestBody(required = false) HoaDonSuaService.XacNhanThanhToanRequest req) {
         return hoaDonSuaService.xacNhanHoanTien(id, req);
-    }
-
-    /** Đơn Đã giao / Đã hoàn thành đã thanh toán: nhân viên xử lý trả hàng và hoàn tiền cho khách. */
-    @PostMapping("/{id}/hoan-tien-sau-giao")
-    public Map<String, Object> hoanTienSauGiao(@PathVariable Integer id,
-                                               @RequestBody(required = false) HoaDonSuaService.HoanTienSauGiaoRequest req) {
-        return hoaDonSuaService.hoanTienSauGiao(id, req);
     }
 }
