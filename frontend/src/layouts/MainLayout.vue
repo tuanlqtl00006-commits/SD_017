@@ -7,11 +7,14 @@ import GiaoCaNut from '../components/giaoCa/GiaoCaNut.vue'
 import { THUOC_TINH_LIST } from '../constants/thuocTinh'
 import { useAuth } from '../composables/useAuth'
 import { useChatChuaDoc } from '../composables/useChatChuaDoc'
+import { useToast } from '../composables/useToast'
 import { formatMoney, formatNgayGio } from '../utils/format'
+import { moCuaSoManHinhKhach } from '../utils/manHinhKhach'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuth()
+const toast = useToast()
 const chuaDoc = useChatChuaDoc()
 const donChoList = chuaDoc.donChoList
 
@@ -146,6 +149,14 @@ for (const g of menuAll) {
   if (g.children?.some((c) => isActive(c.to, c.exact))) open[g.key] = true
 }
 const toggle = (key) => { open[key] = !open[key] }
+
+// Bấm "Bán hàng tại quầy" tự bật màn hình khách hàng luôn (gọi ngay trong click để trình duyệt không chặn cửa sổ bật lên)
+function khiBamMenu(item) {
+  if (item.key !== 'ban-hang') return
+  if (!moCuaSoManHinhKhach()) {
+    toast.error('Trình duyệt đã chặn cửa sổ màn hình khách hàng. Hãy cho phép cửa sổ bật lên rồi bấm lại.')
+  }
+}
 </script>
 
 <template>
@@ -186,7 +197,7 @@ const toggle = (key) => { open[key] = !open[key] }
               </ul>
             </template>
             <!-- Mục thường -->
-            <RouterLink v-else-if="item.to" :to="item.to" class="nav-link side-link ad-link" :class="{ active: isActive(item.to) }">
+            <RouterLink v-else-if="item.to" :to="item.to" class="nav-link side-link ad-link" :class="{ active: isActive(item.to) }" @click="khiBamMenu(item)">
               <i class="bi icon" :class="item.icon" aria-hidden="true"></i>{{ item.label }}
               <span v-if="soBadge(item.badge)" class="ad-menu-badge" :aria-label="`${soBadge(item.badge)} mục chưa xem`">{{ nhanBadge(soBadge(item.badge)) }}</span>
             </RouterLink>

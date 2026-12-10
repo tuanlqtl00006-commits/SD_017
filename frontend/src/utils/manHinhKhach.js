@@ -15,6 +15,21 @@ function moKenh() {
 }
 
 let kenhGui = null
+let cuaSoManKhach = null
+
+/** Mở (hoặc đưa lên trước nếu đang mở) cửa sổ màn hình khách hàng. Cần gọi trực tiếp trong sự kiện click để trình duyệt không chặn. */
+export function moCuaSoManHinhKhach() {
+  try {
+    if (cuaSoManKhach && !cuaSoManKhach.closed) {
+      cuaSoManKhach.focus()
+      return cuaSoManKhach
+    }
+    cuaSoManKhach = window.open('/man-hinh-khach', KENH_MAN_KHACH, 'width=1200,height=800')
+    return cuaSoManKhach
+  } catch {
+    return null
+  }
+}
 
 /** Màn quầy gọi mỗi khi hóa đơn đang chọn đổi (thêm / xóa / đổi số lượng / đổi phiếu / chuyển hóa đơn chờ). */
 export function guiManHinhKhach(banChup) {

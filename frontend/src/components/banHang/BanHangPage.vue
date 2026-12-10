@@ -22,7 +22,7 @@ import { NGAN_HANG, PHUONG_THUC, daCauHinhNganHang } from '../../constants/thanh
 import { formatMoney } from '../../utils/format'
 import { dongTienDon } from '../../utils/tienDon'
 import { thongTinPhieu } from '../../utils/tinhPhieu'
-import { guiManHinhKhach } from '../../utils/manHinhKhach'
+import { guiManHinhKhach, moCuaSoManHinhKhach } from '../../utils/manHinhKhach'
 import { formatPhanTram } from '../../utils/giamGia'
 import { loiSdt } from '../../utils/kiemTra'
 import { taoHtmlHoaDon } from '../../utils/hoaDonIn'
@@ -688,34 +688,6 @@ const tienDon = computed(() =>
     tongThanhToan: tt.value.phaiTra,
   }),
 )
-/* Màn hình khách hàng (góp ý 25/11): cửa sổ riêng quay về phía khách, hiện hóa đơn ĐANG CHỌN và cập nhật ngay khi nhân viên
- * thêm / xóa / đổi số lượng / đổi phiếu; chuyển sang hóa đơn chờ khác thì màn khách theo hóa đơn đó (utils/manHinhKhach.js). */
-const banChupManKhach = computed(() => ({
-  tenCuaHang: 'FootStyle',
-  maHoaDon: hd.value.id ? hd.value.maHoaDon : '',
-  tenKhach: hd.value.khach?.hoTen || '',
-  dong: hd.value.gio.map((d) => ({
-    id: d.id,
-    ten: d.ten,
-    phanLoai: d.phanLoai || '',
-    anh: d.anh || '',
-    soLuong: Number(d.soLuong) || 0,
-    donGia: Number(d.donGia) || 0,
-    giaGoc: Number(d.giaGoc) || Number(d.donGia) || 0,
-    phanTramGiam: phanTramGiamDong(d),
-  })),
-  phieu: phieuChon.value && giamPhieu.value ? { ma: phieuChon.value.ma, thongTin: thongTinPhieu(phieuChon.value), giam: giamPhieu.value } : null,
-  phuongThuc: { TIEN_MAT: 'Tiền mặt', CHUYEN_KHOAN: 'Chuyển khoản ngân hàng', KET_HOP: 'Tiền mặt + chuyển khoản ngân hàng' }[hd.value.p.phuongThuc] || '',
-  tienDon: tienDon.value.dong.map((d) => ({ khoa: d.khoa, nhan: d.nhan, so: d.so, dau: d.dau })),
-  tongThanhToan: tt.value.phaiTra,
-}))
-watch(banChupManKhach, (b) => guiManHinhKhach(b), { immediate: true, deep: true })
-function moManHinhKhach() {
-  const cuaSo = window.open('/man-hinh-khach', 'footstyle-man-hinh-khach', 'width=1200,height=800')
-  if (!cuaSo) toast.error('Trình duyệt đã chặn cửa sổ bật lên. Hãy cho phép cửa sổ bật lên rồi bấm lại.')
-  else guiManHinhKhach(banChupManKhach.value)
-}
-
 // Số tiền từng dòng trong hộp xác nhận: cùng cách ghi với khối "Thông tin đơn hàng"
 function chuDongTien(d) {
   if (d.khoa === 'phi-van-chuyen') return d.so === null ? 'Chưa tính phí' : d.so ? formatMoney(d.so) : 'Miễn phí'
@@ -825,6 +797,57 @@ const thongTinCk = computed(() => {
   }
 })
 const moQrTo = ref(false)
+
+/* Màn hình khách hàng (góp ý 25/11): cửa sổ riêng quay về phía khách, hiện hóa đơn ĐANG CHỌN theo bố cục giống màn bán hàng tại quầy
+ * nhưng chỉ cho khách xem thông tin chung (ẩn toàn bộ thao tác nhân viên), cập nhật ngay khi nhân viên thay đổi (utils/manHinhKhach.js). */
+const banChupManKhach = computed(() => {
+  const nn = hd.value.p.nguoiNhan
+  const diaChiGiao = [nn?.diaChiCuThe, nn?.phuongXa, nn?.tinhThanh].filter(Boolean).join(', ')
+  const coQrHien = hd.value.p.phuongThuc !== 'TIEN_MAT' && tt.value.chuyenKhoan > 0 && (ckGiaLap.value ? qrGiaLap.value : (coQr ? qrUrl.value : ''))
+  return {
+    tenCuaHang: 'FootStyle',
+    maHoaDon: hd.value.id ? hd.value.maHoaDon : '',
+    tenKhach: hd.value.khach?.hoTen || '',
+    sdtKhach: hd.value.khach?.sdt || '',
+    giaoHang: !!hd.value.p.giaoHang,
+    nguoiNhan: hd.value.p.giaoHang
+      ? { hoTen: nn?.hoTen || '', sdt: nn?.sdt || '', diaChi: diaChiGiao }
+      : null,
+    dong: hd.value.gio.map((d) => ({
+      id: d.id,
+      ma: d.ma || '',
+      ten: d.ten,
+      phanLoai: d.phanLoai || '',
+      anh: d.anh || '',
+      soLuong: Number(d.soLuong) || 0,
+      donGia: Number(d.donGia) || 0,
+      giaGoc: Number(d.giaGoc) || Number(d.donGia) || 0,
+      phanTramGiam: phanTramGiamDong(d),
+    })),
+    phieu: phieuChon.value && giamPhieu.value ? { ma: phieuChon.value.ma, thongTin: thongTinPhieu(phieuChon.value), giam: giamPhieu.value } : null,
+    phuongThuc: { TIEN_MAT: 'Tiền mặt', CHUYEN_KHOAN: 'Chuyển khoản ngân hàng', KET_HOP: 'Tiền mặt + chuyển khoản ngân hàng' }[hd.value.p.phuongThuc] || '',
+    tienDon: tienDon.value.dong.map((d) => ({ khoa: d.khoa, nhan: d.nhan, so: d.so, dau: d.dau })),
+    tongThanhToan: tt.value.phaiTra,
+    qr: coQrHien
+      ? {
+          anh: coQrHien,
+          nganHang: thongTinCk.value.nganHang,
+          soTaiKhoan: thongTinCk.value.soTaiKhoan,
+          chuTaiKhoan: thongTinCk.value.chuTaiKhoan,
+          soTien: thongTinCk.value.soTien,
+          noiDung: thongTinCk.value.noiDung,
+          daNhan: !!ckGiaLap.value?.daNhan,
+          maGiaoDich: ckGiaLap.value?.maGiaoDich || '',
+        }
+      : null,
+  }
+})
+watch(banChupManKhach, (b) => guiManHinhKhach(b), { immediate: true, deep: true })
+function moManHinhKhach() {
+  const cuaSo = moCuaSoManHinhKhach()
+  if (!cuaSo) toast.error('Trình duyệt đã chặn cửa sổ bật lên. Hãy cho phép cửa sổ bật lên rồi bấm lại.')
+  else guiManHinhKhach(banChupManKhach.value)
+}
 async function kiemTraCk() {
   const id = hd.value.id
   if (!ckGiaLap.value || !id) return dungHoiCk()
