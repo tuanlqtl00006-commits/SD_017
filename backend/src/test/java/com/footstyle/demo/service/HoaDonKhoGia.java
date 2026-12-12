@@ -72,6 +72,20 @@ final class HoaDonKhoGia {
         });
         LichSuThanhToanRepository ttRepo = KhoGia.tao(LichSuThanhToanRepository.class, (ten, a) -> switch (ten) {
             case "findByHoaDon_IdOrderByThoiGianAscIdAsc" -> new ArrayList<>(thanhToan);
+            // Cột "Thanh toán" ở danh sách: mỗi dòng [idHoaDon, tổng tiền trả (dương), tổng tiền hoàn (dòng âm)]
+            case "tongDaTraTheoHoaDon" -> {
+                java.util.Map<Integer, BigDecimal[]> tong = new java.util.LinkedHashMap<>();
+                for (LichSuThanhToan t : thanhToan) {
+                    if (t.getHoaDon() == null || t.getSoTien() == null || !a[1].equals(t.getTrangThai())
+                            || !((java.util.Collection<?>) a[0]).contains(t.getHoaDon().getId())) continue;
+                    BigDecimal[] o = tong.computeIfAbsent(t.getHoaDon().getId(), k -> new BigDecimal[] {BigDecimal.ZERO, BigDecimal.ZERO});
+                    if (t.getSoTien().signum() > 0) o[0] = o[0].add(t.getSoTien());
+                    else o[1] = o[1].subtract(t.getSoTien());
+                }
+                List<Object[]> kq = new ArrayList<>();
+                tong.forEach((id, o) -> kq.add(new Object[] {id, o[0], o[1]}));
+                yield kq;
+            }
             case "save" -> {
                 thanhToan.add((LichSuThanhToan) a[0]);
                 yield a[0];

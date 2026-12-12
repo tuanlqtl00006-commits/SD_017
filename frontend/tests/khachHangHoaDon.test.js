@@ -268,6 +268,21 @@ describe('Hóa đơn: bố cục chuẩn của trang quản lý, tab trạng th�
     w.unmount()
   })
 
+  it('hội đồng 12/12: cột Thanh toán hiện Đã thanh toán / Thanh toán một phần / Chưa thanh toán theo dữ liệu máy chủ', async () => {
+    const dong = (id, ma, tt) => ({ id, maHoaDon: ma, tongTien: 100000, ngayTao: '2026-12-12T10:00:00', trangThai: 1, loaiDon: 'Tại quầy', trangThaiThanhToan: tt })
+    api.get.mockImplementation(async (url) => {
+      if (url === '/hoa-don/dem-trang-thai') return { data: DEM }
+      return { data: { content: [dong(3, 'HD003', 'Đã thanh toán'), dong(2, 'HD002', 'Thanh toán một phần'), dong(1, 'HD001', 'Chưa thanh toán')], totalElements: 3, totalPages: 1 } }
+    })
+    const w = mount(HoaDonManager, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+    expect(w.findAll('th').map((t) => t.text())).toContain('Thanh toán')
+    const o = w.findAll('[data-testid="hd-thanh-toan"] .ad-pill')
+    expect(o.map((x) => x.text())).toEqual(['Đã thanh toán', 'Thanh toán một phần', 'Chưa thanh toán'])
+    expect(o.map((x) => x.classes().find((c) => c.startsWith('ad-pill-')))).toEqual(['ad-pill-green', 'ad-pill-amber', 'ad-pill-gray'])
+    w.unmount()
+  })
+
   it('bấm tab "Đã hủy" thì tải lại danh sách với trangThai = 0', async () => {
     traLoi()
     const w = mount(HoaDonManager, { global: { stubs: { RouterLink: true } } })
@@ -312,7 +327,7 @@ describe('Trang hóa đơn (thiết kế mới)', () => {
   it('đủ cột theo thiết kế: Mã NV, SĐT KH, Hình thức mua (tab tại quầy), Trạng thái; có Đặt lại bộ lọc và Xuất Excel', async () => {
     moApi()
     const w = await moTrang()
-    expect(w.findAll('thead th').map((t) => t.text())).toEqual(['STT', 'Mã HD', 'Mã NV', 'Tên KH', 'SĐT KH', 'Tổng tiền TT', 'Hình thức mua', 'Ngày tạo', 'Trạng thái', 'Hành động'])
+    expect(w.findAll('thead th').map((t) => t.text())).toEqual(['STT', 'Mã HD', 'Mã NV', 'Tên KH', 'SĐT KH', 'Tổng tiền TT', 'Hình thức mua', 'Ngày tạo', 'Trạng thái', 'Thanh toán', 'Hành động'])
     expect(w.text()).toContain('Đặt lại bộ lọc')
     expect(w.text()).toContain('Xuất Excel')
     expect(w.text()).toContain('Hình thức mua')

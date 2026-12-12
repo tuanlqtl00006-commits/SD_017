@@ -748,27 +748,53 @@ function dungHoiCk() {
   clearInterval(hoiCk)
   hoiCk = null
 }
+// Đang hỏi máy chủ tạo mã QR: giữ chỗ khung QR (không để khối nhảy / giật khi đổi sang chuyển khoản)
+const dangTaoQr = ref(false)
+// Ảnh QR đang hiện: mã giả lập nếu có; đang tạo mã thì chưa hiện mã VietQR (tránh hiện VietQR rồi đổi sang mã giả lập)
+// Chỉ hiện mã giả lập của ĐÚNG hóa đơn đang mở (đổi tab hóa đơn thì không còn thấy mã của hóa đơn trước)
+const ckDangMo = computed(() => (ckGiaLap.value && ckGiaLap.value.maHoaDon === hd.value.maHoaDon ? ckGiaLap.value : null))
+const anhQrHien = computed(() => (ckDangMo.value ? qrGiaLap.value : dangTaoQr.value ? '' : qrUrl.value))
+// Số thứ tự lần tạo mã: trả lời của lần cũ (đến muộn) bị bỏ qua, không đè lên mã mới
+let lanTaoQr = 0
 async function taoQrGiaLap() {
   dungHoiCk()
-  ckGiaLap.value = null
-  qrGiaLap.value = ''
+  const lan = ++lanTaoQr
   const h = hd.value
   const ck = tt.value.chuyenKhoan
-  if (!h.id || !ck || h.p.phuongThuc === 'TIEN_MAT') return
+  if (!h.id || !ck || h.p.phuongThuc === 'TIEN_MAT') {
+    ckGiaLap.value = null
+    qrGiaLap.value = ''
+    dangTaoQr.value = false
+    return
+  }
+  // Cùng hóa đơn thì giữ mã cũ trên màn tới khi có mã mới (trước đây xóa trắng rồi vẽ lại nên khối QR nhảy 2 lần)
+  if (ckGiaLap.value && ckGiaLap.value.maHoaDon !== h.maHoaDon) {
+    ckGiaLap.value = null
+    qrGiaLap.value = ''
+  }
+  dangTaoQr.value = true
   try {
     const d = (await api.post(`/ban-hang/hoa-don-cho/${h.id}/chuyen-khoan`, { soTien: ck })).data
-    if (!d?.maHoaDon || hd.value.id !== h.id) return
+    if (lan !== lanTaoQr || !d?.maHoaDon || hd.value.id !== h.id) return
     // Mở web bằng localhost thì điện thoại không vào được -> dùng IP mạng LAN của máy (backend tự dò)
     const laLocal = ['localhost', '127.0.0.1'].includes(location.hostname)
     const goc = laLocal && d.diaChiLan ? `${location.protocol}//${d.diaChiLan}${location.port ? `:${location.port}` : ''}` : location.origin
     const link = `${goc}/thanh-toan-gia-lap?ma=${encodeURIComponent(d.maHoaDon)}&quay=1`
+    // Vẽ xong ảnh QR rồi mới đổi cả khối một lần (không có lúc khối thiếu ảnh rồi mới dài ra)
+    const anh = await QRCode.toDataURL(link, { width: 360, margin: 1 })
+    if (lan !== lanTaoQr || hd.value.id !== h.id) return
     ckGiaLap.value = { ...d, link }
-    qrGiaLap.value = await QRCode.toDataURL(link, { width: 360, margin: 1 })
+    qrGiaLap.value = anh
+    dangTaoQr.value = false
     taiTkGiaLap()
     if (d.daNhan) daNhanCk(d)
     else hoiCk = setInterval(kiemTraCk, 3000)
   } catch {
+    if (lan !== lanTaoQr) return
     ckGiaLap.value = null
+    qrGiaLap.value = ''
+  } finally {
+    if (lan === lanTaoQr) dangTaoQr.value = false
   }
 }
 // Tài khoản nhận tiền hiện cạnh mã QR giả lập (máy chủ cấu hình, mặc định là tài khoản mẫu), tải một lần
@@ -870,6 +896,14 @@ watch(
   () => [hd.value.id, tt.value.chuyenKhoan, hd.value.p.phuongThuc],
   () => {
     clearTimeout(henCk)
+    // Đổi sang hóa đơn khác: bỏ ngay mã QR / lần hỏi của hóa đơn trước
+    if (ckGiaLap.value && ckGiaLap.value.maHoaDon !== hd.value.maHoaDon) {
+      dungHoiCk()
+      ckGiaLap.value = null
+      qrGiaLap.value = ''
+    }
+    // Hiện ngay khung giữ chỗ cho mã QR (cùng kích thước), không để khối trống rồi mới dài ra
+    dangTaoQr.value = hd.value.p.phuongThuc !== 'TIEN_MAT' && tt.value.chuyenKhoan > 0 && !!hd.value.id
     henCk = setTimeout(taoQrGiaLap, 400)
   },
 )
@@ -885,7 +919,22 @@ const lyDoKhongThanhToan = computed(() => {
   if (loiPhieu.value) return loiPhieu.value
   if (Object.keys(loiGiao.value).length) return LOI_THIEU_NGUOI_NHAN
   if (tt.value.loi === 'Vui lòng nhập tiền khách đưa.') return ''
-  return tt.value.loi
+  if (tt.value.loi) return tt.value.loi
+  return loiChuyenKhoan.value
+})
+/* Hội đồng 12/12: "chưa chuyển khoản vẫn thanh toán được". Có phần chuyển khoản thì phải chắc đã nhận tiền (máy chủ cũng chặn):
+ * - QR giả lập: chờ ngân hàng giả báo "Đã nhận tiền" đúng số tiền của hóa đơn đang mở;
+ * - không có giả lập: nhân viên kiểm tra tài khoản rồi nhập mã giao dịch. */
+const ckDaNhanDu = computed(() => {
+  const c = ckGiaLap.value
+  return Boolean(c?.daNhan && c.maHoaDon === hd.value.maHoaDon && Number(c.soTien) === tt.value.chuyenKhoan)
+})
+const loiChuyenKhoan = computed(() => {
+  if (hd.value.p.phuongThuc === 'TIEN_MAT' || !(tt.value.chuyenKhoan > 0)) return ''
+  // Đang tạo mã mới (vừa đổi số tiền) thì chặn, kể cả khi mã cũ đã báo nhận tiền
+  if (dangTaoQr.value) return 'Đang tạo mã QR chuyển khoản…'
+  if (ckGiaLap.value) return ckDaNhanDu.value ? '' : 'Chưa nhận được tiền chuyển khoản. Chờ khách chuyển xong, màn hình tự báo "Đã nhận tiền".'
+  return hd.value.p.maGiaoDich?.trim() ? '' : 'Kiểm tra tài khoản đã nhận tiền rồi nhập mã giao dịch ngân hàng.'
 })
 // Dòng nhắc dưới nút Thanh toán: thiếu thông tin người nhận thì không nhắc sẵn (vẫn chặn thanh toán; bấm nút mới báo lỗi từng ô)
 const goiYThanhToan = computed(() => (lyDoKhongThanhToan.value === LOI_THIEU_NGUOI_NHAN ? '' : lyDoKhongThanhToan.value))
@@ -1438,11 +1487,13 @@ const soLuongTab = (h) => tongSoLuong(h.items)
           </div>
           <!-- QR chuyển khoản (giả lập) -->
           <!-- QR chuyển khoản: mã QR to ở trên, dưới là đủ thông tin chuyển khoản; bấm mã QR để phóng to cho khách quét -->
-          <div v-if="hd.p.phuongThuc !== 'TIEN_MAT' && tt.chuyenKhoan > 0 && (ckGiaLap || coQr)" class="bh-qr" :data-testid="ckGiaLap ? 'bh-qr-gia-lap' : 'bh-qr-vietqr'">
-            <button v-if="ckGiaLap ? qrGiaLap : qrUrl" type="button" class="bh-qr-anh" title="Bấm để phóng to mã QR" @click="moQrTo = true">
-              <img :src="ckGiaLap ? qrGiaLap : qrUrl" :alt="`Mã QR chuyển khoản ${formatMoney(thongTinCk.soTien)}`" width="210" height="210" />
+          <div v-if="hd.p.phuongThuc !== 'TIEN_MAT' && tt.chuyenKhoan > 0 && (ckGiaLap || coQr || dangTaoQr)" class="bh-qr" :data-testid="ckGiaLap ? 'bh-qr-gia-lap' : 'bh-qr-vietqr'">
+            <button v-if="anhQrHien" type="button" class="bh-qr-anh" title="Bấm để phóng to mã QR" @click="moQrTo = true">
+              <img :src="anhQrHien" :alt="`Mã QR chuyển khoản ${formatMoney(thongTinCk.soTien)}`" width="210" height="210" />
               <span class="bh-qr-phong"><i class="bi bi-arrows-fullscreen" aria-hidden="true"></i> Phóng to</span>
             </button>
+            <!-- Giữ chỗ đúng kích thước ảnh QR trong lúc tạo mã: khối không bị nhảy / giật -->
+            <div v-else class="bh-qr-anh bh-qr-giu-cho" aria-live="polite"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Đang tạo mã QR…</div>
             <p class="bh-qr-tieu-de">Quét mã để chuyển khoản</p>
             <dl class="bh-qr-tt" data-testid="bh-qr-thong-tin">
               <div v-if="thongTinCk.nganHang"><dt>Ngân hàng</dt><dd>{{ thongTinCk.nganHang }}</dd></div>
@@ -1469,17 +1520,18 @@ const soLuongTab = (h) => tongSoLuong(h.items)
             </div>
             <template v-if="ckGiaLap">
               <div v-if="ckGiaLap.daNhan" class="bh-ck-da-nhan"><i class="bi bi-check-circle-fill" aria-hidden="true"></i> Đã nhận tiền<template v-if="ckGiaLap.maGiaoDich"> · {{ ckGiaLap.maGiaoDich }}</template></div>
-              <div v-else class="bh-ck-cho"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Đang chờ khách chuyển khoản</div>
+              <div v-else class="bh-ck-cho"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Đang chờ khách chuyển khoản - chưa thanh toán được</div>
             </template>
+            <div v-else-if="dangTaoQr" class="bh-ck-cho"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Đang tạo mã QR…</div>
             <template v-else>
-              <label class="ad-label mt-2" for="bh-ma-gd">Mã giao dịch</label>
-              <input id="bh-ma-gd" v-model="hd.p.maGiaoDich" type="text" class="form-control ad-control" maxlength="100" placeholder="Mã giao dịch ngân hàng (nếu có)" />
+              <label class="ad-label mt-2" for="bh-ma-gd">Mã giao dịch <span class="ad-required">*</span></label>
+              <input id="bh-ma-gd" v-model="hd.p.maGiaoDich" type="text" class="form-control ad-control" maxlength="100" placeholder="Kiểm tra tài khoản đã nhận tiền rồi nhập mã giao dịch" />
             </template>
           </div>
           <div v-else-if="hd.p.phuongThuc !== 'TIEN_MAT' && tt.chuyenKhoan > 0" class="bh-qr">
             <div class="small text-muted">Chưa cấu hình tài khoản nhận tiền nên không hiện mã QR (xem frontend/src/constants/thanhToan.js).</div>
-            <label class="ad-label mt-2" for="bh-ma-gd">Mã giao dịch</label>
-            <input id="bh-ma-gd" v-model="hd.p.maGiaoDich" type="text" class="form-control ad-control" maxlength="100" placeholder="Mã giao dịch ngân hàng (nếu có)" />
+            <label class="ad-label mt-2" for="bh-ma-gd">Mã giao dịch <span class="ad-required">*</span></label>
+            <input id="bh-ma-gd" v-model="hd.p.maGiaoDich" type="text" class="form-control ad-control" maxlength="100" placeholder="Kiểm tra tài khoản đã nhận tiền rồi nhập mã giao dịch" />
           </div>
           <BaseModal v-if="moQrTo && (ckGiaLap ? qrGiaLap : qrUrl)" title="Quét mã để chuyển khoản" size="md" @close="moQrTo = false">
             <div class="bh-qr-to" data-testid="bh-qr-to">
@@ -2303,6 +2355,18 @@ const soLuongTab = (h) => tongSoLuong(h.items)
   display: block;
   width: 210px;
   height: 210px;
+}
+/* Khung giữ chỗ cùng kích thước ảnh QR (210px + viền) trong lúc tạo mã */
+.bh-qr-giu-cho {
+  width: 224px;
+  height: 224px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--fs-muted, #64748b);
+  cursor: default;
 }
 .bh-qr-phong {
   position: absolute;

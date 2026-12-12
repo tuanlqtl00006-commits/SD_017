@@ -12,6 +12,10 @@ import DateInput from './common/DateInput.vue'
 import { TAB_TRANG_THAI, trangThaiOf } from '../constants/hoaDon'
 import HoaDonScannerModal from './hoaDon/HoaDonScannerModal.vue'
 
+/** Màu nhãn Thanh toán: đủ = xanh lá, một phần = vàng, đã hoàn tiền = tím, chưa = xám. */
+const MAU_THANH_TOAN = { 'Đã thanh toán': 'ad-pill-green', 'Thanh toán một phần': 'ad-pill-amber', 'Đã hoàn tiền': 'ad-pill-purple' }
+const pillThanhToan = (t) => MAU_THANH_TOAN[t] || 'ad-pill-gray'
+
 const router = useRouter()
 const toast = useToast()
 const showScannerModal = ref(false)
@@ -221,6 +225,7 @@ async function exportFile() {
         { header: 'Phương thức thanh toán', key: 'pttt', width: 26 },
         { header: 'Ngày tạo', key: 'ngay', width: 12 },
         { header: 'Trạng thái', key: 'trangThai', width: 16 },
+        { header: 'Thanh toán', key: 'thanhToan', width: 20 },
       ],
       rows: rows.map((hd, i) => ({
         stt: i + 1,
@@ -233,6 +238,7 @@ async function exportFile() {
         pttt: hd.hinhThucThanhToan || '', // góp ý 25/11: ghi giống chi tiết hóa đơn (Chuyển khoản VietQR / Chuyển khoản ngân hàng...)
         ngay: formatNgay(hd.ngayTao),
         trangThai: trangThaiOf(hd.trangThai).label,
+        thanhToan: hd.trangThaiThanhToan || '',
       })),
     })
     toast.success(`Đã xuất ${rows.length} hóa đơn ra file Excel.`)
@@ -368,19 +374,20 @@ async function exportFile() {
                 <th>Hình thức mua</th>
                 <th>Ngày tạo</th>
                 <th>Trạng thái</th>
+                <th>Thanh toán</th>
                 <th class="ad-col-actions">Hành động</th>
               </tr>
             </thead>
             <tbody>
               <tr v-if="loading">
-                <td colspan="10">
+                <td colspan="11">
                   <div class="ad-empty">
                     <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Đang tải dữ liệu...
                   </div>
                 </td>
               </tr>
               <tr v-else-if="!list.length">
-                <td colspan="10">
+                <td colspan="11">
                   <div class="ad-empty">Không tìm thấy hóa đơn nào phù hợp với điều kiện lọc.</div>
                 </td>
               </tr>
@@ -400,6 +407,10 @@ async function exportFile() {
                   <td class="ad-nowrap">{{ formatNgay(hd.ngayTao) }}</td>
                   <td>
                     <span class="ad-pill" :class="trangThaiOf(hd.trangThai).pill">{{ trangThaiOf(hd.trangThai).label }}</span>
+                  </td>
+                  <!-- Hội đồng 12/12: trạng thái thanh toán tự cập nhật (khách trả tiền xong thì danh sách tự tải lại) -->
+                  <td class="ad-nowrap" data-testid="hd-thanh-toan">
+                    <span v-if="hd.trangThaiThanhToan" class="ad-pill" :class="pillThanhToan(hd.trangThaiThanhToan)">{{ hd.trangThaiThanhToan }}</span>
                   </td>
                   <td class="ad-col-actions">
                     <div class="ad-actions">

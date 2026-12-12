@@ -555,19 +555,17 @@ class HoaDonChoServiceTest {
         assertEquals(BanHangService.DON_VI_VAN_CHUYEN, h.getDonViVanChuyen());
     }
 
+    /** Hội đồng 12/12: phí giao do máy chủ tự tính theo địa chỉ; số phí gửi kèm request (kể cả số âm / số tự đặt) bị bỏ qua. */
     @Test
-    void giaoHang_nhanVienNhapPhi_layDungSoDaNhap_khongDuocAm() {
+    void giaoHang_phiGuiKemBiBoQua_luonTinhTheoDiaChi() {
         Integer id = taoHoaDon();
         service.themSanPham(id, new HoaDonChoService.ThemSanPhamRequest(cau.getId(), 1));
-        ApiException e = loi(() -> banHang.thanhToanHoaDonCho(id, tra(320_000L,
-                new BanHangService.GiaoHangRequest("Nguyễn Thị Lan", "0901000001", "Số 15 ngõ 120 Trần Phú", "Thành phố Hà Nội", "Phường Hà Đông", -1L), null)));
-        assertEquals("Phí vận chuyển không được âm.", e.getMessage());
         Map<String, Object> kq = banHang.thanhToanHoaDonCho(id, tra(320_000L,
                 new BanHangService.GiaoHangRequest("Nguyễn Thị Lan", "0901000001", "Số 15 ngõ 120 Trần Phú", "Thành phố Hà Nội", "Phường Hà Đông", 70_000L), null));
-        assertEquals(70_000L, kq.get("phiVanChuyen"), "lấy số nhân viên nhập, không theo bảng phí");
-        assertEquals(320_000L, kq.get("thanhTien"), "250.000 + 70.000");
+        assertEquals(25_000L, kq.get("phiVanChuyen"), "Hà Nội, phường: 25.000 theo bảng phí, không lấy 70.000 gửi kèm");
+        assertEquals(275_000L, kq.get("thanhTien"), "250.000 + 25.000");
         HoaDon h = m.hoaDons.stream().filter(x -> x.getId().equals(id)).findFirst().orElseThrow();
-        assertEquals(70_000L, h.getPhiVanChuyen().longValue());
+        assertEquals(25_000L, h.getPhiVanChuyen().longValue());
     }
 
     /** Góp ý 18/11 [02:14] "ship chưa thấy API": nhân viên không nhập phí thì tính theo quãng đường (API bản đồ). */

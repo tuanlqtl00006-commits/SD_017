@@ -88,6 +88,32 @@ public class BanHangService {
         this.phiVanChuyen = phiVanChuyen;
     }
 
+    private ChuyenKhoanQuayService chuyenKhoanQuay;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setChuyenKhoanQuay(ChuyenKhoanQuayService chuyenKhoanQuay) {
+        this.chuyenKhoanQuay = chuyenKhoanQuay;
+    }
+
+    /**
+     * Hội đồng 12/12: "chưa chuyển khoản vẫn thanh toán được". Có phần chuyển khoản thì phải CHẮC đã nhận tiền mới chốt hóa đơn:
+     *  - bật giả lập ngân hàng và hóa đơn chờ đã có mã QR: ngân hàng giả phải báo đã nhận đúng số tiền;
+     *  - không giả lập (hoặc tạo mã QR bị lỗi nên chưa có mã): nhân viên kiểm tra tài khoản rồi nhập mã giao dịch (bắt buộc).
+     */
+    private void kiemTraDaNhanChuyenKhoan(String maHoaDon, KetQuaTien t) {
+        if (t.chuyenKhoan() <= 0) return;
+        if (maHoaDon != null && chuyenKhoanQuay != null && chuyenKhoanQuay.dangBatGiaLap() && chuyenKhoanQuay.coYeuCau(maHoaDon)) {
+            if (!chuyenKhoanQuay.daNhanDu(maHoaDon, t.chuyenKhoan())) {
+                throw new ApiException(HttpStatus.CONFLICT, "Chưa nhận được tiền chuyển khoản " + tien(t.chuyenKhoan())
+                        + ". Chờ khách chuyển xong (màn hình tự báo \"Đã nhận tiền\") rồi mới thanh toán.", "CHUA_NHAN_CHUYEN_KHOAN", null);
+            }
+            return;
+        }
+        if (t.maGiaoDich() == null) {
+            throw ApiException.badRequest("Kiểm tra tài khoản đã nhận " + tien(t.chuyenKhoan()) + " rồi nhập mã giao dịch ngân hàng trước khi thanh toán.");
+        }
+    }
+
     /** Giá lúc thêm của dòng hóa đơn chờ (HoaDonChoService); thanh toán xong thì bỏ các dòng của hóa đơn. Test dựng tay: null. */
     private GiaLucThemKho giaLucThem;
 
@@ -425,6 +451,7 @@ public class BanHangService {
 
         // 4. Tiền khách trả
         KetQuaTien t = kiemTraTien(req.tienMat(), req.chuyenKhoan(), req.maGiaoDich(), thanhTien);
+        kiemTraDaNhanChuyenKhoan(null, t);
         long tienMat = t.tienMat();
         long chuyenKhoan = t.chuyenKhoan();
         long tienMatThu = t.tienMatThu();
@@ -583,20 +610,20 @@ public class BanHangService {
                 loi.nemNeuCoLoi();
             }
         }
-        // Nhân viên nhập phí thì lấy số đó; không nhập thì theo tỉnh ở cuối địa chỉ (Hà Nội: phường 25.000, xã 30.000; tỉnh khác tùy tỉnh), không nhận ra tỉnh thì tính phí mặc định
-        Long phiNhap = giao ? gh.phiVanChuyen() : null;
-        if (phiNhap != null && phiNhap < 0) throw ApiException.badRequest("Phí vận chuyển không được âm.");
-        if (phiNhap != null && phiNhap > TIEN_TOI_DA) throw ApiException.badRequest("Số tiền quá lớn.");
+        // Phí giao theo địa chỉ (Hà Nội: phường 25.000, xã 30.000; tỉnh khác tùy tỉnh), không nhận ra tỉnh thì tính phí mặc định.
+        // Hội đồng 12/12 ("cho sửa phí giao nhưng chưa rõ cơ chế kiểm soát"): phí giao do máy chủ tự tính, nhân viên không sửa được
+        // (màn quầy chỉ hiện phí, gửi null). Số phí gửi kèm request (nếu có) bị bỏ qua để không ai tự đặt phí.
         Long phiTheoTinh = !giao ? null : phiVanChuyen != null
                 ? java.util.Optional.ofNullable(phiVanChuyen.tinhTheoDiaChi(diaChi)).map(PhiVanChuyenService.KetQua::phi).orElse(null)
                 : PhiVanChuyenTinh.phiTheoDiaChi(diaChi);
-        long phiThuong = !giao ? 0 : phiNhap != null ? phiNhap : phiTheoTinh != null ? phiTheoTinh : PhiVanChuyenTinh.PHI_MAC_DINH;
-        // Đơn đạt ngưỡng miễn phí vận chuyển (quản lý cài đặt) thì không thu phí giao, dù nhân viên có nhập phí
+        long phiThuong = !giao ? 0 : phiTheoTinh != null ? phiTheoTinh : PhiVanChuyenTinh.PHI_MAC_DINH;
+        // Đơn đạt ngưỡng miễn phí vận chuyển (quản lý cài đặt) thì không thu phí giao
         long phi = caiDatVanChuyen.phi(tongTienHang, phiThuong);
         long thanhTien = tongTienHang - kp.giam() + phi;
 
         // 4. Tiền khách trả, phiếu
         KetQuaTien t = kiemTraTien(req.tienMat(), req.chuyenKhoan(), req.maGiaoDich(), thanhTien);
+        kiemTraDaNhanChuyenKhoan(hd.getMaHoaDon(), t);
         dungPhieu(kp, luc);
 
         // 5. Chốt hóa đơn

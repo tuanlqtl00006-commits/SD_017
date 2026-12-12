@@ -156,24 +156,14 @@ public class HoaDonService {
     }
 
     /**
-     * Sắp xếp danh sách hóa đơn:
-     * 1) Chờ xác nhận lên đầu (đơn cũ đặt trước lên trước - id tăng dần, FIFO) để nhân viên quản lý thấy và xử lý ngay.
-     * 2) Các đơn đang chờ xử lý (Đã xác nhận, Chờ lấy hàng, Đang giao, Đã giao) ở giữa (đơn cũ lên trước - id tăng dần, FIFO).
-     * 3) Các đơn đã kết thúc (Hoàn thành, Đã hủy, Hoàn tiền, Giao thất bại) xuống cuối (mới nhất lên trước - id giảm dần).
+     * Sắp xếp danh sách hóa đơn: MỚI NHẤT LÊN ĐẦU theo thời gian tạo (cùng lúc thì id lớn trước).
+     * Hội đồng 12/12: "Danh sách đơn hàng chưa sắp xếp theo thời gian mới nhất" (thay cách cũ: Chờ xác nhận lên đầu, đơn cũ trước).
+     * Muốn xem riêng đơn cần xử lý thì dùng tab trạng thái (vd "Chờ xác nhận").
      */
-    private static Specification<HoaDon> sapXepUuTienChoXacNhan(Specification<HoaDon> loc) {
+    private static Specification<HoaDon> sapXepMoiNhat(Specification<HoaDon> loc) {
         return (root, query, cb) -> {
             if (query != null && query.getResultType() != Long.class && query.getResultType() != long.class) {
-                var dangXuLy = root.get("trangThai").in(
-                        HoaDon.DA_XAC_NHAN, HoaDon.CHO_LAY_HANG, HoaDon.DANG_GIAO, HoaDon.DA_GIAO);
-                var nhomUuTien = cb.<Integer>selectCase()
-                        .when(cb.equal(root.get("trangThai"), HoaDon.CHO_XAC_NHAN), 0)
-                        .when(dangXuLy, 1)
-                        .otherwise(2);
-                var thuTuTrongNhom = cb.<Integer>selectCase()
-                        .when(cb.or(cb.equal(root.get("trangThai"), HoaDon.CHO_XAC_NHAN), dangXuLy), root.get("id"))
-                        .otherwise(cb.neg(root.get("id")));
-                query.orderBy(cb.asc(nhomUuTien), cb.asc(thuTuTrongNhom));
+                query.orderBy(cb.desc(root.get("ngayTao")), cb.desc(root.get("id")));
             }
             return loc.toPredicate(root, query, cb);
         };
@@ -190,13 +180,26 @@ public class HoaDonService {
                                                 Integer loaiDon, Integer trangThai, String kenh, Pageable pageable) {
         Specification<HoaDon> loc = boLoc(maHoaDon, tuNgay, denNgay, loaiDon, trangThai, kenh);
         Specification<HoaDon> spec = (pageable == null || pageable.getSort().isUnsorted())
-                ? sapXepUuTienChoXacNhan(loc)
+                ? sapXepMoiNhat(loc)
                 : loc;
         Page<HoaDon> trang = hoaDonRepository.findAll(spec, pageable);
         // Đơn giao hàng nhưng bán tại quầy (ít): một câu truy vấn cho cả trang, chỉ hỏi khi trang có đơn giao hàng
         java.util.Set<Integer> giaoHangTaiQuay = trang.getContent().stream().anyMatch(h -> Integer.valueOf(HoaDon.GIAO_HANG).equals(h.getLoaiDon()))
                 ? new java.util.HashSet<>(lichSuHoaDonRepository.idDonGiaoHangBanTaiQuay("%" + DAU_HIEU_TAI_QUAY + "%"))
                 : java.util.Set.of();
+        // Hội đồng 12/12 "đơn đã thanh toán chưa tự cập nhật trạng thái": cột Thanh toán tính từ lịch sử thanh toán (một câu truy vấn cho cả trang),
+        // khách trả tiền xong (VietQR / ngân hàng / tại quầy) thì danh sách tự tải lại (SSE + hỏi định kỳ) và hiện "Đã thanh toán" ngay
+        // Mỗi dòng [idHoaDon, tổng tiền đã trả (dương), tổng tiền đã hoàn (dòng âm)]
+        Map<Integer, BigDecimal> daTraTheoHd = new java.util.HashMap<>();
+        Map<Integer, BigDecimal> daHoanTheoHd = new java.util.HashMap<>();
+        if (!trang.getContent().isEmpty()) {
+            for (Object[] r : lichSuThanhToanRepository.tongDaTraTheoHoaDon(
+                    trang.getContent().stream().map(HoaDon::getId).toList(), LichSuThanhToan.DA_THANH_TOAN)) {
+                if (r[0] == null) continue;
+                daTraTheoHd.put((Integer) r[0], r[1] == null ? BigDecimal.ZERO : new BigDecimal(r[1].toString()));
+                daHoanTheoHd.put((Integer) r[0], r[2] == null ? BigDecimal.ZERO : new BigDecimal(r[2].toString()));
+            }
+        }
 
         return trang.map(hd -> {
             HoaDonRequest request = new HoaDonRequest();
@@ -214,8 +217,26 @@ public class HoaDonService {
             request.setLoaiDon(tenKenh(hd.getLoaiDon(), giaoHangTaiQuay.contains(hd.getId())));
             request.setHinhThucMua(hinhThucMua(hd.getLoaiDon(), giaoHangTaiQuay.contains(hd.getId())));
             request.setHinhThucThanhToan(tenHinhThucThanhToan(hd.getIdPhuongThucThanhToan(), laTaiQuay(hd) || giaoHangTaiQuay.contains(hd.getId())));
+            BigDecimal daTra = daTraTheoHd.getOrDefault(hd.getId(), BigDecimal.ZERO);
+            BigDecimal daHoan = daHoanTheoHd.getOrDefault(hd.getId(), BigDecimal.ZERO);
+            request.setDaThanhToan(daTra.subtract(daHoan));
+            request.setTrangThaiThanhToan(trangThaiThanhToan(daTra, daHoan, request.getTongTien()));
             return request;
         });
+    }
+
+    /**
+     * Nhãn thanh toán từ tiền khách đã trả ({@code daTra}) và tiền đã hoàn lại ({@code daHoan}, dòng âm trong lịch sử thanh toán):
+     * hoàn hết thì "Đã hoàn tiền"; còn lại đủ số phải trả thì "Đã thanh toán"; trả một ít thì "Thanh toán một phần"; chưa trả "Chưa thanh toán".
+     */
+    static String trangThaiThanhToan(BigDecimal daTra, BigDecimal daHoan, BigDecimal phaiTra) {
+        BigDecimal tra = daTra == null ? BigDecimal.ZERO : daTra;
+        BigDecimal hoan = daHoan == null ? BigDecimal.ZERO : daHoan;
+        BigDecimal conLai = tra.subtract(hoan);
+        if (hoan.signum() > 0 && conLai.signum() <= 0) return "Đã hoàn tiền";
+        if (conLai.signum() <= 0) return "Chưa thanh toán";
+        if (phaiTra == null || conLai.compareTo(phaiTra) >= 0) return "Đã thanh toán";
+        return "Thanh toán một phần";
     }
 
     /**

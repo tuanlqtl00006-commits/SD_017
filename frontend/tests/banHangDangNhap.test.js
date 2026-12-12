@@ -723,7 +723,7 @@ describe('Bán tại quầy (hóa đơn chờ lưu ở CSDL)', () => {
     const khoi = w.find('[data-testid="bh-khoi-giao"]')
     expect(khoi.exists()).toBe(true)
     expect(w.find('.bh-trai [data-testid="bh-khoi-giao"]').exists()).toBe(true)
-    expect(w.find('#bh-phi-ship').attributes('placeholder')).toBe('Chưa tính phí') // chưa chọn tỉnh thì chưa có phí
+    expect(w.find('[data-testid="bh-phi-ship"] dd').text()).toBe('Chưa tính phí') // chưa chọn tỉnh thì chưa có phí
     expect(khoi.text()).not.toContain('Phí giao hàng') // phí chỉ hiện ở khối thanh toán bên phải
     expect(w.text()).not.toContain('Vui lòng nhập đủ thông tin người nhận') // không nhắc sẵn dưới nút Thanh toán
     await w.find('.bh-nut-tt').trigger('click')
@@ -737,8 +737,7 @@ describe('Bán tại quầy (hóa đơn chờ lưu ở CSDL)', () => {
     chonDc.vm.$emit('update:phuongXa', 'Phường Hà Đông')
     await w.find('#bh-nn-dc').setValue('Số 1 Trần Phú')
     await flushPromises()
-    expect(w.find('#bh-phi-ship').attributes('placeholder')).toBe('25.000 ₫') // Hà Nội, phường: 25.000
-    expect(w.find('#bh-phi-ship').element.value).toBe('25.000') // phí tự tính hiện sẵn trong ô, chưa phải số nhân viên gõ tay
+    expect(w.find('[data-testid="bh-phi-ship"] dd').text()).toBe('25.000 ₫') // Hà Nội, phường: 25.000 (hội đồng 12/12: phí cố định, không có ô sửa)
     const { cuaSo } = cuaSoInGia()
     await w.find('.bh-nut-tt').trigger('click')
     await flushPromises()
@@ -763,37 +762,36 @@ describe('Bán tại quầy (hóa đơn chờ lưu ở CSDL)', () => {
     await flushPromises()
     const tong = () => w.find('.bh-nut-tt').text()
     try {
-      // Đơn 3.861.000, ngưỡng 5.000.000: chưa đạt nên vẫn là ô nhập, phí theo tỉnh Hồ Chí Minh là 50.000
+      // Đơn 3.861.000, ngưỡng 5.000.000: chưa đạt, phí theo tỉnh Hồ Chí Minh là 50.000
       nhanCaiDatVanChuyen({ mienPhiBat: true, mienPhiTu: 5_000_000 })
       await flushPromises()
       expect(w.find('[data-testid="bh-mien-phi-ship"]').exists()).toBe(false)
-      expect(w.find('#bh-phi-ship').element.value).toBe('50.000')
+      expect(w.find('[data-testid="bh-phi-ship"] dd').text()).toBe('50.000 ₫')
       expect(tong()).toContain('3.911.000')
-      // Quản lý hạ ngưỡng còn 3.000.000: đơn đạt ngưỡng, không còn ô nhập, không cộng phí
+      // Quản lý hạ ngưỡng còn 3.000.000: đơn đạt ngưỡng, không cộng phí
       nhanCaiDatVanChuyen({ mienPhiBat: true, mienPhiTu: 3_000_000 })
       await flushPromises()
-      expect(w.find('#bh-phi-ship').exists()).toBe(false)
       expect(w.find('[data-testid="bh-mien-phi-ship"]').text()).toBe('Miễn phí')
       expect(tong()).toContain('3.861.000')
       // Tắt miễn phí theo giá trị đơn: về lại phí theo tỉnh
       nhanCaiDatVanChuyen({ mienPhiBat: false, mienPhiTu: 3_000_000 })
       await flushPromises()
-      expect(w.find('#bh-phi-ship').element.value).toBe('50.000')
+      expect(w.find('[data-testid="bh-phi-ship"] dd').text()).toBe('50.000 ₫')
       expect(tong()).toContain('3.911.000')
     } finally {
       nhanCaiDatVanChuyen({ mienPhiBat: false, mienPhiTu: 0 })
     }
   })
 
-  it('phí vận chuyển là một ô nhập: tự điền theo tỉnh, sửa được, đổi tỉnh thì tính lại; hộp xác nhận ghi đủ thông tin', async () => {
+  it('hội đồng 12/12: phí vận chuyển cố định theo địa chỉ (nhân viên không sửa được), đổi tỉnh thì tính lại; hộp xác nhận ghi đủ thông tin', async () => {
     const { w, may } = await moBanHang()
     await nutThem(w).trigger('click')
     await flushPromises()
     await w.find('[data-testid="bh-giao-hang"]').setValue(true)
     await flushPromises()
-    const oPhi = () => w.find('#bh-phi-ship')
+    const phi = () => w.find('[data-testid="bh-phi-ship"] dd').text()
     const tong = () => w.find('.bh-nut-tt').text()
-    expect(w.find('[data-testid="bh-phi-ship"] button').exists()).toBe(false)
+    expect(w.find('[data-testid="bh-phi-ship"] input').exists()).toBe(false)
     await w.find('#bh-nn-ten').setValue('Trần Văn Hùng')
     await w.find('#bh-nn-sdt').setValue('0901000002')
     await w.find('#bh-nn-dc').setValue('Số 1 Trần Phú')
@@ -801,30 +799,14 @@ describe('Bán tại quầy (hóa đơn chờ lưu ở CSDL)', () => {
     chonDc.vm.$emit('update:tinhThanh', 'Thành phố Hồ Chí Minh')
     chonDc.vm.$emit('update:phuongXa', 'Phường Bến Nghé')
     await flushPromises()
-    expect(oPhi().element.value).toBe('50.000')
+    expect(phi()).toBe('50.000 ₫')
     expect(tong()).toContain('3.911.000')
-
-    await oPhi().setValue('70000')
-    await flushPromises()
-    expect(oPhi().element.value).toBe('70.000')
-    expect(tong()).toContain('3.931.000')
-    // Xóa trống ô: về phí theo tỉnh, ô vẫn trống để gõ số mới
-    await oPhi().setValue('')
-    await flushPromises()
-    expect(oPhi().element.value).toBe('')
-    expect(oPhi().attributes('placeholder')).toBe('50.000 ₫')
-    expect(tong()).toContain('3.911.000')
-    await oPhi().setValue('70000')
-    await flushPromises()
-    // Đổi tỉnh: bỏ số đã nhập, tính lại theo tỉnh mới
+    // Đổi tỉnh: tính lại theo tỉnh mới
     chonDc.vm.$emit('update:tinhThanh', 'Tỉnh Phú Thọ')
     chonDc.vm.$emit('update:phuongXa', 'Phường Việt Trì')
     await flushPromises()
-    expect(oPhi().element.value).toBe('25.000')
-    await oPhi().setValue('40000')
-    await flushPromises()
-    expect(oPhi().element.value).toBe('40.000')
-    expect(tong()).toContain('3.901.000')
+    expect(phi()).toBe('25.000 ₫')
+    expect(tong()).toContain('3.886.000')
 
     await w.find('#bh-ghi-chu').setValue('Giao giờ hành chính')
     const { cuaSo } = cuaSoInGia()
@@ -832,11 +814,11 @@ describe('Bán tại quầy (hóa đơn chờ lưu ở CSDL)', () => {
     await flushPromises()
     const noiDung = body().find('.bh-xn-modal').text().replace(/\s+/g, ' ')
     for (const chu of ['HD100', 'Khách lẻ', 'Trần Văn Hùng · 0901000002', 'Số 1 Trần Phú, Phường Việt Trì, Tỉnh Phú Thọ', 'Giao giờ hành chính',
-      'Yonex Astrox 99 Pro', 'SP01-DEN-4U-G5 · Đen · 4U · G5', '1 × 3.861.000', 'Phí vận chuyển', '40.000', 'Tiền mặt', '3.901.000']) expect(noiDung).toContain(chu)
+      'Yonex Astrox 99 Pro', 'SP01-DEN-4U-G5 · Đen · 4U · G5', '1 × 3.861.000', 'Phí vận chuyển', '25.000', 'Tiền mặt', '3.886.000']) expect(noiDung).toContain(chu)
     await nutXacNhan().trigger('click')
     await flushPromises()
-    expect(may.thanhToan.giaoHang.phiVanChuyen).toBe(40000)
-    expect(may.thanhToan.tienMat).toBe(3901000)
+    expect(may.thanhToan.giaoHang.phiVanChuyen).toBeNull() // máy chủ tự tính phí
+    expect(may.thanhToan.tienMat).toBe(3886000)
     await vi.waitFor(() => expect(cuaSo.document.write).toHaveBeenCalledTimes(1))
   })
 
@@ -884,7 +866,7 @@ describe('Bán tại quầy (hóa đơn chờ lưu ở CSDL)', () => {
     expect(w.vm.hd.p.nguoiNhan.phuongXa).toBe('Phường Vĩnh Phúc')
     expect(w.vm.hd.p.nguoiNhan.diaChiCuThe).toBe('Số 18 Đầm Vạc')
     // Phí ship tự tính theo tỉnh Phú Thọ (25.000)
-    expect(w.find('#bh-phi-ship').element.value).toBe('25.000')
+    expect(w.find('[data-testid="bh-phi-ship"] dd').text()).toBe('25.000 ₫')
     expect(useToast().toasts.at(-1)).toMatchObject({ type: 'success', message: 'Đã áp dụng địa chỉ giao hàng.' })
 
     // Đang có địa chỉ giao hàng, sau đó đổi về Khách lẻ -> thông tin giao hàng tự động bị xóa trắng
@@ -955,6 +937,13 @@ describe('Bán tại quầy (hóa đơn chờ lưu ở CSDL)', () => {
     await w.find('.bh-qr-anh').trigger('click')
     expect(body().find('[data-testid="bh-qr-to"] img').attributes('width')).toBe('340')
     expect(body().find('[data-testid="bh-qr-to"] .bh-qr-sp').text()).toContain('Yonex Astrox 99 Pro')
+    expect(may.thanhToan).toBeNull()
+    // Hội đồng 12/12: chưa nhận tiền chuyển khoản thì bấm Thanh toán bị chặn, không mở hộp xác nhận, không gửi đơn
+    useToast().toasts.splice(0)
+    await w.find('.bh-nut-tt').trigger('click')
+    await flushPromises()
+    expect(body().find('.bh-xn-modal').exists()).toBe(false)
+    expect(useToast().toasts.at(-1)).toMatchObject({ type: 'error', message: expect.stringContaining('Chưa nhận được tiền chuyển khoản') })
     expect(may.thanhToan).toBeNull()
     // khách bấm "Xác nhận chuyển tiền" trên trang ngân hàng giả
     may.ck = { ...may.ck, daNhan: true, maGiaoDich: 'GIALAP-HD100-1' }

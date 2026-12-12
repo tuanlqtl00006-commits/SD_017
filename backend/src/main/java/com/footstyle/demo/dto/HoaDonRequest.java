@@ -22,4 +22,8 @@ public class HoaDonRequest {
     /** Tên phương thức thanh toán (góp ý 25/11, ghi giống chi tiết hóa đơn): "Chuyển khoản VietQR", "Chuyển khoản ngân hàng", "Tiền mặt"... */
     private String hinhThucThanhToan;
     private Integer trangThai;
+    /** Hội đồng 12/12: tổng tiền khách đã trả (theo lịch sử thanh toán). */
+    private BigDecimal daThanhToan;
+    /** "Đã thanh toán" / "Thanh toán một phần" / "Chưa thanh toán", tự cập nhật khi khách trả tiền. */
+    private String trangThaiThanhToan;
 }

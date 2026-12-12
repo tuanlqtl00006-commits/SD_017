@@ -68,6 +68,24 @@ class ChuyenKhoanQuayServiceTest {
         assertEquals(HttpStatus.NOT_FOUND, assertThrows(ApiException.class, () -> service.xemChoNganHang("HD961")).getStatus());
     }
 
+    /** Hội đồng 12/12: máy chủ chỉ chốt hóa đơn chuyển khoản khi ngân hàng (giả lập) đã báo nhận ĐỦ đúng số tiền. */
+    @Test
+    void daNhanDu_chiDungKhiNganHangDaBaoNhanDungSoTien() {
+        service.datGiaLap(true);
+        CaLamMau.dangNhap(m.bao);
+        assertTrue(service.dangBatGiaLap());
+        assertEquals(false, service.daNhanDu("HD961", 292_500L), "chưa tạo mã QR");
+        assertEquals(false, service.coYeuCau("HD961"), "chưa có mã QR: máy chủ đòi mã giao dịch nhập tay");
+        service.taoYeuCau(5, 292_500L);
+        assertEquals(true, service.coYeuCau("HD961"));
+        assertEquals(false, service.daNhanDu("HD961", 292_500L), "khách chưa chuyển");
+        service.xacNhanTuNganHang("HD961");
+        assertEquals(true, service.daNhanDu("HD961", 292_500L));
+        assertEquals(false, service.daNhanDu("HD961", 300_000L), "tiền phải trả tăng lên thì phải chuyển lại");
+        assertEquals(false, service.daNhanDu("HD961", 200_000L), "phải đúng số tiền, không nhận số khác");
+        assertEquals(false, service.daNhanDu(null, 1L));
+    }
+
     @Test
     void hoaDonCuaNguoiKhac_hoacSoTienSai_bichan() {
         service.datGiaLap(true);

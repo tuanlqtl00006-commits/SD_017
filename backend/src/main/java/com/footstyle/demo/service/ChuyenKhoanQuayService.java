@@ -40,6 +40,22 @@ public class ChuyenKhoanQuayService {
         this.giaLap = bat;
     }
 
+    /** Đang bật chuyển khoản giả lập (khách quét QR, "ngân hàng giả" báo đã nhận tiền). */
+    public boolean dangBatGiaLap() {
+        return giaLap;
+    }
+
+    /** Ngân hàng (giả lập) đã báo nhận tiền chuyển khoản của hóa đơn này, đúng bằng số tiền {@code soTien}. */
+    public boolean daNhanDu(String maHoaDon, long soTien) {
+        YeuCau yc = maHoaDon == null ? null : dsYeuCau.get(maHoaDon);
+        return yc != null && yc.daNhan() && yc.soTien() == soTien;
+    }
+
+    /** Hóa đơn này đã có mã QR giả lập (màn quầy đã tạo yêu cầu chuyển khoản). */
+    public boolean coYeuCau(String maHoaDon) {
+        return maHoaDon != null && dsYeuCau.containsKey(maHoaDon);
+    }
+
     private void kiemTraBat() {
         if (!giaLap) throw ApiException.notFound("Tính năng thanh toán giả lập đang tắt.");
     }

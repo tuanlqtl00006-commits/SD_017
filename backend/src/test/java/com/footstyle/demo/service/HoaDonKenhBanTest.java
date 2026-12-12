@@ -79,22 +79,33 @@ class HoaDonKenhBanTest {
         assertEquals(service.demTheoTrangThai(null, null, null, null).get("tatCa"), demQuay.get("tatCa") + demOnl.get("tatCa"));
     }
 
+    /** Hội đồng 12/12: mỗi hóa đơn trong danh sách có trạng thái thanh toán khớp số tiền đã trả. */
     @Test
-    void sapXepUuTien_donChoXacNhanLenDau() {
-        List<HoaDonRequest> tatCa = ds(null);
-        boolean daQuaChoXacNhan = false;
-        Integer idChoTruoc = null;
-        for (HoaDonRequest h : tatCa) {
-            boolean laCho = Integer.valueOf(com.footstyle.demo.entity.HoaDon.CHO_XAC_NHAN).equals(h.getTrangThai());
-            if (laCho) {
-                assertTrue(!daQuaChoXacNhan, "Đơn Chờ xác nhận (" + h.getMaHoaDon() + ") phải đứng trước mọi trạng thái khác");
-                if (idChoTruoc != null) {
-                    assertTrue(h.getId() > idChoTruoc, "Đơn Chờ xác nhận đặt trước (id nhỏ hơn) phải lên trước");
-                }
-                idChoTruoc = h.getId();
-            } else {
-                daQuaChoXacNhan = true;
+    void moiDon_coTrangThaiThanhToan_khopSoDaTra() {
+        for (HoaDonRequest h : ds(null)) {
+            assertTrue(java.util.List.of("Đã thanh toán", "Thanh toán một phần", "Chưa thanh toán", "Đã hoàn tiền").contains(h.getTrangThaiThanhToan()), h.getMaHoaDon());
+            if (!"Đã hoàn tiền".equals(h.getTrangThaiThanhToan())) {
+                assertEquals(HoaDonService.trangThaiThanhToan(h.getDaThanhToan(), java.math.BigDecimal.ZERO, h.getTongTien()), h.getTrangThaiThanhToan(), h.getMaHoaDon());
             }
+        }
+        java.math.BigDecimal k = java.math.BigDecimal.ZERO, tram = new java.math.BigDecimal("100000");
+        assertEquals("Chưa thanh toán", HoaDonService.trangThaiThanhToan(k, k, tram));
+        assertEquals("Thanh toán một phần", HoaDonService.trangThaiThanhToan(new java.math.BigDecimal("40000"), k, tram));
+        assertEquals("Đã thanh toán", HoaDonService.trangThaiThanhToan(tram, k, tram));
+        assertEquals("Đã hoàn tiền", HoaDonService.trangThaiThanhToan(tram, tram, tram), "hủy đơn đã trả rồi hoàn hết tiền");
+    }
+
+    /** Hội đồng 12/12: danh sách hóa đơn sắp xếp theo thời gian mới nhất lên đầu (mọi trạng thái). */
+    @Test
+    void sapXep_moiNhatLenDau() {
+        List<HoaDonRequest> tatCa = ds(null);
+        assertTrue(tatCa.size() > 1, "cần ít nhất 2 hóa đơn để kiểm tra thứ tự");
+        for (int i = 1; i < tatCa.size(); i++) {
+            HoaDonRequest truoc = tatCa.get(i - 1);
+            HoaDonRequest sau = tatCa.get(i);
+            int so = truoc.getNgayTao().compareTo(sau.getNgayTao());
+            assertTrue(so > 0 || (so == 0 && truoc.getId() > sau.getId()),
+                    truoc.getMaHoaDon() + " (" + truoc.getNgayTao() + ") phải đứng trước " + sau.getMaHoaDon() + " (" + sau.getNgayTao() + ")");
         }
     }
 }

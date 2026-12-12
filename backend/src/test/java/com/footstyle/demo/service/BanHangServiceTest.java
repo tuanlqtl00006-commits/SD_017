@@ -364,7 +364,9 @@ class BanHangServiceTest {
         assertEquals(new BigDecimal("300000"), m.thanhToans.get(1).getSoTien());
         assertEquals("FT2610", m.thanhToans.get(1).getMaGiaoDich());
         assertEquals(2, m.thanhToans.get(1).getIdPhuongThucThanhToan());
-        service.thanhToan(don(null, null, 0, 250_000, dong(cau, 1, 250_000L)));
+        // Hội đồng 12/12: chuyển khoản mà chưa có mã giao dịch (chưa chắc đã nhận tiền) thì không chốt hóa đơn
+        assertTrue(loi(() -> service.thanhToan(don(null, null, 0, 250_000, dong(cau, 1, 250_000L)))).getMessage().contains("nhập mã giao dịch"));
+        service.thanhToan(new BanHangService.ThanhToanRequest(null, null, null, List.of(dong(cau, 1, 250_000L)), 0L, 250_000L, "FT2611", null, null));
         assertEquals(2, m.hoaDons.get(1).getIdPhuongThucThanhToan(), "PT02 chuyển khoản");
         assertEquals("HD02", m.hoaDons.get(1).getMaHoaDon());
         // tổng kết ca tách đúng tiền mặt / chuyển khoản
