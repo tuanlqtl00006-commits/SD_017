@@ -892,8 +892,10 @@ function daNhanCk(d) {
   // Nhận đủ tiền thì tự thanh toán và in luôn (kết hợp mà chưa nhập đủ tiền mặt thì chờ nhân viên bấm)
   if (!lyDoKhongThanhToan.value && !dangGui.value) thanhToan({ tuDong: true })
 }
+// Theo dõi TỪNG giá trị (không gói vào một mảng mới): trước đây mỗi lần hóa đơn tải lại, mảng mới làm watch chạy dù số tiền không đổi,
+// bật "Đang tạo mã QR…" rồi trả lại câu cũ nên dòng nhắc dưới nút Thanh toán nhảy liên tục
 watch(
-  () => [hd.value.id, tt.value.chuyenKhoan, hd.value.p.phuongThuc],
+  [() => hd.value.id, () => tt.value.chuyenKhoan, () => hd.value.p.phuongThuc],
   () => {
     clearTimeout(henCk)
     // Đổi sang hóa đơn khác: bỏ ngay mã QR / lần hỏi của hóa đơn trước
