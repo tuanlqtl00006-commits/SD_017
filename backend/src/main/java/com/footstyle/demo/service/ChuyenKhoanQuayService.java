@@ -119,6 +119,20 @@ public class ChuyenKhoanQuayService {
         return xemChoNganHang(maHoaDon);
     }
 
+    /**
+     * Khi bật thanh toán giả lập (app.thanh-toan.gia-lap=true), hóa đơn có tiền chuyển khoản chỉ được chốt thanh toán
+     * sau khi khách đã quét QR và xác nhận chuyển đúng số tiền đó.
+     */
+    public void kiemTraDaNhanTien(Integer idHoaDon, Long soTienChuyenKhoan) {
+        if (!giaLap || soTienChuyenKhoan == null || soTienChuyenKhoan <= 0) return;
+        HoaDon hd = hoaDonChoCuaToi(idHoaDon);
+        YeuCau yc = dsYeuCau.get(hd.getMaHoaDon());
+        if (yc == null || !yc.daNhan() || yc.soTien() != soTienChuyenKhoan) {
+            throw ApiException.conflict("Khách hàng chưa hoàn tất chuyển khoản " + String.format("%,d", soTienChuyenKhoan).replace(',', '.')
+                    + " ₫. Vui lòng chờ khách chuyển khoản xong rồi mới thanh toán.");
+        }
+    }
+
     /** Hóa đơn đã thanh toán / hủy: bỏ yêu cầu. */
     public void xoa(String maHoaDon) {
         if (maHoaDon != null) dsYeuCau.remove(maHoaDon);

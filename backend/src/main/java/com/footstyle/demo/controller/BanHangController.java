@@ -107,6 +107,9 @@ public class BanHangController {
 
     @PostMapping("/hoa-don-cho/{id}/thanh-toan")
     public Map<String, Object> thanhToanHoaDonCho(@PathVariable Integer id, @RequestBody(required = false) BanHangService.ThanhToanChoRequest req) {
+        if (req != null && req.chuyenKhoan() != null && req.chuyenKhoan() > 0) {
+            chuyenKhoan.kiemTraDaNhanTien(id, req.chuyenKhoan());
+        }
         Map<String, Object> kq = service.thanhToanHoaDonCho(id, req);
         chuyenKhoan.xoa((String) kq.get("maHoaDon"));
         return kq;

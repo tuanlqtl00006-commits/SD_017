@@ -87,6 +87,20 @@ class ChuyenKhoanQuayServiceTest {
     }
 
     @Test
+    void khachChuaChuyenKhoan_khongDuocThanhToan() {
+        service.datGiaLap(true);
+        CaLamMau.dangNhap(m.bao);
+        // Chưa tạo QR hoặc đã tạo QR nhưng khách chưa xác nhận -> 409 Conflict
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ApiException.class, () -> service.kiemTraDaNhanTien(5, 600_000L)).getStatus());
+        service.taoYeuCau(5, 600_000L);
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ApiException.class, () -> service.kiemTraDaNhanTien(5, 600_000L)).getStatus());
+        // Khách xác nhận đúng số tiền -> cho phép thanh toán; sai số tiền vẫn chặn
+        service.xacNhanTuNganHang("HD961");
+        service.kiemTraDaNhanTien(5, 600_000L);
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ApiException.class, () -> service.kiemTraDaNhanTien(5, 650_000L)).getStatus());
+    }
+
+    @Test
     void hoaDonCuaNguoiKhac_hoacSoTienSai_bichan() {
         service.datGiaLap(true);
         CaLamMau.dangNhap(m.anh);

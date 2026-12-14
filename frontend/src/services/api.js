@@ -35,7 +35,7 @@ api.interceptors.response.use(
         baoVaiTro(response.headers?.['x-vai-tro']);
         const method = response.config?.method?.toLowerCase();
         const url = response.config?.url || '';
-        if (typeof window !== 'undefined' && /^(post|put|patch|delete)$/.test(method) && !url.includes('/tinh-tien')) {
+        if (typeof window !== 'undefined' && /^(post|put|patch|delete)$/.test(method) && !url.includes('/tinh-tien') && !url.includes('/chuyen-khoan')) {
             window.dispatchEvent(new CustomEvent('footstyle:du-lieu-doi', { detail: { method, url } }));
         }
         return response;
