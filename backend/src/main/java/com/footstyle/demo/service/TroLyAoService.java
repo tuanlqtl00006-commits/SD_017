@@ -47,15 +47,24 @@ public class TroLyAoService {
      * Câu trả lời: nội dung + có chuyển cho nhân viên không + các câu gợi ý bấm nhanh + id sản phẩm hiện thành THẺ (ảnh, tên, giá)
      * bấm được sang trang chi tiết (cô review 14/11: "trả về từng thẻ sản phẩm", không phải đoạn chữ dài).
      */
-    public record TraLoi(String noiDung, boolean chuyenNhanVien, List<String> goiY, List<Integer> sanPham) {
+    /**
+     * {@code giaThe}: giá hiện trên thẻ theo id sản phẩm = giá thấp nhất của các phân loại KHỚP bộ lọc (vd hỏi "từ 3 triệu" thì
+     * thẻ hiện giá phân loại 3 triệu, không hiện giá rẻ nhất của cả mẫu). Không có thì thẻ hiện giá thấp nhất của mẫu.
+     */
+    public record TraLoi(String noiDung, boolean chuyenNhanVien, List<String> goiY, List<Integer> sanPham, Map<Integer, Long> giaThe) {
         public TraLoi(String noiDung, boolean chuyenNhanVien, List<String> goiY) {
-            this(noiDung, chuyenNhanVien, goiY, List.of());
+            this(noiDung, chuyenNhanVien, goiY, List.of(), Map.of());
         }
 
-        /** Nội dung lưu vào tin nhắn: thêm dòng "[[SP:12,15]]" ở cuối để khung chat vẽ thẻ sản phẩm (không cần thêm cột CSDL). */
+        public TraLoi(String noiDung, boolean chuyenNhanVien, List<String> goiY, List<Integer> sanPham) {
+            this(noiDung, chuyenNhanVien, goiY, sanPham, Map.of());
+        }
+
+        /** Nội dung lưu vào tin nhắn: thêm dòng "[[SP:12@3000000,15]]" ở cuối (id, kèm "@giá" nếu có) để khung chat vẽ thẻ sản phẩm. */
         public String noiDungLuu() {
             if (sanPham == null || sanPham.isEmpty()) return noiDung;
-            return noiDung + "\n" + MO_THE_SP + String.join(",", sanPham.stream().map(String::valueOf).toList()) + "]]";
+            return noiDung + "\n" + MO_THE_SP + String.join(",", sanPham.stream()
+                    .map(id -> giaThe != null && giaThe.get(id) != null ? id + "@" + giaThe.get(id) : String.valueOf(id)).toList()) + "]]";
         }
     }
 
@@ -422,7 +431,9 @@ public class TroLyAoService {
         }
         sb.append("\nBấm vào thẻ để xem chi tiết, hoặc gõ tên mẫu để mình tư vấn kỹ hơn.");
         List<Integer> the = ketQua.subList(0, soThe).stream().map(g -> g.sp().getId()).toList();
-        return new TraLoi(sb.toString(), false, List.of("Khuyến mãi hôm nay", "Gặp nhân viên"), the);
+        Map<Integer, Long> giaThe = new LinkedHashMap<>();
+        if (loc.coLoc()) ketQua.subList(0, soThe).forEach(g -> giaThe.put(g.sp().getId(), g.giaThapNhat()));
+        return new TraLoi(sb.toString(), false, List.of("Khuyến mãi hôm nay", "Gặp nhân viên"), the, giaThe);
     }
 
     /** Một sản phẩm gợi ý: khoảng giá (sau đợt giảm) của các biến thể còn hàng khớp bộ lọc. */
@@ -826,6 +837,9 @@ public class TroLyAoService {
     private static final Pattern GIA_KHOANG = Pattern.compile("(?:\\btu\\s+)?" + SO + "\\s*(?:-|den|toi)\\s*" + SO);
     private static final Pattern GIA_DUOI = Pattern.compile("\\b(?:duoi|nho hon|it hon|toi da|khong qua|re hon|khong vuot qua)\\s+" + SO);
     private static final Pattern GIA_TREN = Pattern.compile("\\b(?:tren|lon hon|hon|tu)\\s+" + SO);
+    /** "3 triệu (đồng) trở xuống / đổ lại / trở lại" = tối đa 3 triệu; "3 triệu (đồng) trở lên / đổ lên" = từ 3 triệu. */
+    private static final Pattern GIA_TRO_XUONG = Pattern.compile("(?<![a-z0-9])" + SO + "\\s*(?:dong\\s+|vnd\\s+)?(?:tro|do)\\s+(?:xuong|lai)\\b");
+    private static final Pattern GIA_TRO_LEN = Pattern.compile("(?<![a-z0-9])" + SO + "\\s*(?:dong\\s+|vnd\\s+)?(?:tro|do)\\s+len\\b");
     private static final Pattern GIA_TAM = Pattern.compile("\\b(?:khoang|tam|gan|chung|gia)\\s+" + SO);
     private static final Pattern GIA_CO_DON_VI = Pattern.compile("(?<![a-z0-9])" + SO);
 
@@ -842,6 +856,17 @@ public class TroLyAoService {
             Long a = docTien(m.group(1), dv1, m.group(3));
             Long b = docTien(m.group(4), dv2, m.group(6));
             if (a != null && b != null) return new long[] {Math.min(a, b), Math.max(a, b)};
+        }
+        // "vợt giá 3 triệu đồng trở xuống" phải là tối đa 3 triệu, không phải khoảng 3 triệu ±20%
+        m = GIA_TRO_XUONG.matcher(t);
+        if (m.find()) {
+            Long a = docTien(m.group(1), m.group(2), m.group(3));
+            if (a != null) return new long[] {0, a};
+        }
+        m = GIA_TRO_LEN.matcher(t);
+        if (m.find()) {
+            Long a = docTien(m.group(1), m.group(2), m.group(3));
+            if (a != null) return new long[] {a, Long.MAX_VALUE};
         }
         m = GIA_DUOI.matcher(t);
         if (m.find()) {
@@ -955,6 +980,6 @@ public class TroLyAoService {
 
     private static TraLoi cat(TraLoi tl) {
         if (tl.noiDung().length() <= DO_DAI_TOI_DA) return tl;
-        return new TraLoi(tl.noiDung().substring(0, DO_DAI_TOI_DA) + "…", tl.chuyenNhanVien(), tl.goiY(), tl.sanPham());
+        return new TraLoi(tl.noiDung().substring(0, DO_DAI_TOI_DA) + "…", tl.chuyenNhanVien(), tl.goiY(), tl.sanPham(), tl.giaThe());
     }
 }

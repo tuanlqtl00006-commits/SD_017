@@ -174,14 +174,24 @@ export const TRA_LOI_NHANH = [
 ]
 
 /**
- * Trợ lý ảo gửi kèm thẻ sản phẩm bằng dòng cuối "[[SP:12,15]]" (khớp TroLyAoService.MO_THE_SP).
- * Tách ra phần chữ để hiện trong bong bóng và danh sách id để vẽ thẻ (ảnh, tên, giá) bấm sang trang chi tiết.
+ * Trợ lý ảo gửi kèm thẻ sản phẩm bằng dòng cuối "[[SP:12,15]]" (khớp TroLyAoService.MO_THE_SP); có thể kèm giá "[[SP:12@3000000,15]]"
+ * = giá của phân loại khớp câu hỏi (vd "từ 3 triệu"), thẻ hiện giá đó thay vì giá rẻ nhất của cả mẫu.
+ * Tách ra phần chữ để hiện trong bong bóng, danh sách id để vẽ thẻ (ảnh, tên, giá) bấm sang trang chi tiết, và "gia" {id: giá} nếu có.
  */
 export function tachTheSanPham(noiDung = '') {
   const s = String(noiDung ?? '')
-  const m = s.match(/\n?\[\[SP:([\d,]+)\]\]\s*$/)
-  const goc = m ? { chu: s.slice(0, m.index).trimEnd(), sanPham: m[1].split(',').map(Number).filter((x) => x > 0) } : { chu: s, sanPham: [] }
-  return tachLinkSanPham(goc)
+  const m = s.match(/\n?\[\[SP:([\d,@]+)\]\]\s*$/)
+  if (!m) return tachLinkSanPham({ chu: s, sanPham: [] })
+  const sanPham = []
+  const gia = {}
+  for (const phan of m[1].split(',')) {
+    const [id, g] = phan.split('@').map(Number)
+    if (!(id > 0)) continue
+    sanPham.push(id)
+    if (g > 0) gia[id] = g
+  }
+  const kq = tachLinkSanPham({ chu: s.slice(0, m.index).trimEnd(), sanPham })
+  return Object.keys(gia).length ? { ...kq, gia } : kq
 }
 
 // Đường dẫn trang chi tiết sản phẩm nhân viên dán vào tin (vd http://localhost:5173/shop/san-pham/71?mau=Do):

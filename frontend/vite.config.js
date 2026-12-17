@@ -33,8 +33,10 @@ export default defineConfig({
     host: true,
     proxy: {
       '/api': {
-        // Backend mặc định ở cổng 8081; đổi bằng biến môi trường VITE_API_TARGET nếu backend chạy cổng khác
-        target: process.env.VITE_API_TARGET || 'http://localhost:8081',
+        // Backend mặc định ở cổng 8081; đổi bằng biến môi trường VITE_API_TARGET nếu backend chạy cổng khác.
+        // Dùng 127.0.0.1 (không dùng "localhost"): trên Windows "localhost" thử IPv6 ::1 trước, backend chỉ nghe IPv4
+        // nên mỗi lần gọi API mất thêm ~0,2 giây; 127.0.0.1 nối thẳng (đo được ~0,03 giây / lần thay vì ~0,23 giây)
+        target: process.env.VITE_API_TARGET || 'http://127.0.0.1:8081',
         changeOrigin: true,
         secure: false,
       }

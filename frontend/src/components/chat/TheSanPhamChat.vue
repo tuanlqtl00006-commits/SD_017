@@ -9,7 +9,11 @@ import { formatMoney } from '../../utils/format'
 const props = defineProps({
   ids: { type: Array, default: () => [] },
   chu: { type: String, default: '' },
+  // Giá của phân loại khớp câu hỏi theo id (vd hỏi "từ 3 triệu"): hiện giá này thay cho giá rẻ nhất của cả mẫu
+  gia: { type: Object, default: () => ({}) },
 })
+const giaThe = (p) => Number(props.gia?.[p.id]) || Number(p.minPrice) || 0
+const coGiaRieng = (p) => Number(props.gia?.[p.id]) > 0
 
 const ds = ref([])
 const dangTai = ref(true)
@@ -56,8 +60,8 @@ onMounted(async () => {
       <span class="tspc-than">
         <span class="tspc-ten">{{ p.ten }}</span>
         <span class="tspc-gia">
-          <strong :class="{ 'is-giam': Number(p.originalPrice) > Number(p.minPrice) }">{{ Number(p.minPrice) > 0 ? formatMoney(p.minPrice) : 'Liên hệ' }}</strong>
-          <s v-if="Number(p.originalPrice) > Number(p.minPrice)">{{ formatMoney(p.originalPrice) }}</s>
+          <strong :class="{ 'is-giam': !coGiaRieng(p) && Number(p.originalPrice) > Number(p.minPrice) }">{{ giaThe(p) > 0 ? formatMoney(giaThe(p)) : 'Liên hệ' }}</strong>
+          <s v-if="!coGiaRieng(p) && Number(p.originalPrice) > Number(p.minPrice)">{{ formatMoney(p.originalPrice) }}</s>
         </span>
         <span class="tspc-xem">Xem chi tiết <i class="bi bi-chevron-right" aria-hidden="true"></i></span>
       </span>

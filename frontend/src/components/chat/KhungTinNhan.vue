@@ -78,7 +78,7 @@ function kieuAvatar(t) {
           <div class="ktn-than">
             <div v-if="hienTen && !d.cuaToi && !d.noiTiep" class="ktn-ten">{{ d.tin.tenNguoiGui || 'Khách' }}</div>
             <div v-if="d.chu || !d.sanPham.length" class="ktn-bong" :class="{ 'is-bot': d.tin.loaiNguoiGui === NGUOI_GUI.TRO_LY_AO }"><template v-for="(p, i) in tachLienKet(d.chu)" :key="i"><a v-if="p.url" :href="p.url" target="_blank" rel="noopener noreferrer" class="ktn-link">{{ p.url }}</a><template v-else>{{ p.chu }}</template></template></div>
-            <TheSanPhamChat v-if="d.sanPham.length" :ids="d.sanPham" :chu="d.chu" />
+            <TheSanPhamChat v-if="d.sanPham.length" :ids="d.sanPham" :chu="d.chu" :gia="d.gia" />
             <time class="ktn-gio" :datetime="d.tin.thoiGian">{{ gioPhut(d.tin.thoiGian) }}</time>
           </div>
         </div>

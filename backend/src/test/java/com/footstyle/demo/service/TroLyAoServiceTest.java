@@ -263,7 +263,8 @@ class TroLyAoServiceTest {
         assertTrue(duoi3.noiDung().contains("Có 1 sản phẩm còn hàng phù hợp (vợt, hãng Yonex, giá dưới 3.000.000 ₫)"), duoi3.noiDung());
         assertTrue(duoi3.noiDung().contains("Bấm vào thẻ"), duoi3.noiDung());
         assertFalse(duoi3.noiDung().contains("•"), "không còn danh sách chữ dài: " + duoi3.noiDung());
-        assertTrue(duoi3.noiDungLuu().endsWith("\n" + TroLyAoService.MO_THE_SP + "2]]"), duoi3.noiDungLuu());
+        // kèm giá phân loại khớp bộ lọc (2.601.000 sau giảm) để thẻ hiện đúng giá, không hiện giá rẻ nhất của cả mẫu
+        assertTrue(duoi3.noiDungLuu().endsWith("\n" + TroLyAoService.MO_THE_SP + "2@2601000]]"), duoi3.noiDungLuu());
 
         assertEquals(java.util.List.of(1), the("tư vấn vợt tấn công"), "Astrox; Thruster hết hàng thì không gợi ý");
         assertEquals(java.util.Set.of(2, 3), new java.util.HashSet<>(the("vot cho nguoi moi choi")));
