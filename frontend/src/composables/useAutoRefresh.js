@@ -32,10 +32,43 @@ function dangThaoTac(oChanTai) {
  *  - `reload` phải là bản tải NGẦM của màn: không hiện "Đang tải", không đổi trang / bộ lọc, có chống kết quả cũ đè kết quả mới.
  * minGapMs: khoảng cách tối thiểu giữa 2 lần tải (focus và visibilitychange hay nổ cùng lúc); tin thay đổi không bị giới hạn này.
  */
+/** Khớp đường dẫn API vừa ghi với danh sách chủ đề màn đang nghe (tránh tải lại thừa các màn không liên quan). */
+const CHU_DE_THEO_URL = [
+  ['/ban-hang', ['hoa-don', 'ton-kho', 'giao-ca', 'phieu-giam-gia']],
+  ['/hoa-don', ['hoa-don', 'ton-kho', 'giao-ca', 'phieu-giam-gia']],
+  ['/cua-hang', ['hoa-don', 'ton-kho', 'giao-ca', 'phieu-giam-gia']],
+  ['/khach/', ['khach-hang', 'hoa-don', 'ton-kho', 'phieu-giam-gia']],
+  ['/san-pham', ['san-pham', 'ton-kho']],
+  ['/bien-the-san-pham', ['san-pham', 'ton-kho']],
+  ['/hinh-anh', ['san-pham']],
+  ['/thuoc-tinh', ['san-pham']],
+  ['/dot-giam-gia', ['giam-gia', 'san-pham']],
+  ['/giam-gia', ['giam-gia', 'san-pham']],
+  ['/phieu-giam-gia', ['phieu-giam-gia']],
+  ['/khach-hang', ['khach-hang']],
+  ['/dia-chi', ['khach-hang']],
+  ['/nhan-vien', ['nhan-vien']],
+  ['/vai-tro', ['nhan-vien']],
+  ['/giao-ca', ['giao-ca']],
+  ['/lich-lam-viec', ['lich-lam-viec', 'giao-ca']],
+  ['/ca-lam-viec', ['lich-lam-viec', 'giao-ca']],
+  ['/cai-dat', ['cai-dat']],
+]
+
+function urlLienQuan(url, chuDe) {
+  if (!chuDe || !chuDe.length || !url) return true
+  const p = String(url).toLowerCase()
+  for (const [goc, ds] of CHU_DE_THEO_URL) {
+    if (p.includes(goc)) return ds.some((c) => chuDe.includes(c))
+  }
+  return false
+}
+
 export function useAutoRefresh(reload, minGapMs = 3000, { chuKyMs = CHU_KY_TU_CAP_NHAT_MS, coTheTai = () => true, chuDe = null, oChanTai = null, chuKyDuPhongMs = null } = {}) {
   let lastRun = Date.now()
   let dangChay = false
   let taiThem = false
+  let coTinKhiAn = false
   let hen = null
   let henGop = null
   let henCho = null
@@ -68,20 +101,34 @@ export function useAutoRefresh(reload, minGapMs = 3000, { chuKyMs = CHU_KY_TU_CA
   function khiCoTin() {
     clearTimeout(henCho)
     if (daRoi) return
+    // Tab đang ẩn: KHÔNG tạo vòng lặp setTimeout mỗi 1 giây; chỉ đánh dấu để tải ngay lập tức khi người dùng quay lại tab
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      coTinKhiAn = true
+      return
+    }
     if (dangThaoTac(oChanTai) || !coTheTai()) {
       henCho = setTimeout(khiCoTin, CHO_THAO_TAC_MS)
       return
     }
+    coTinKhiAn = false
     chay(true)
   }
 
   function onBack() {
     if (document.visibilityState === 'hidden') return
+    // Có tin thay đổi dữ liệu (tồn kho / hóa đơn / giá...) trong lúc tab ẩn -> cập nhật NGAY, không đợi minGapMs
+    if (coTinKhiAn) {
+      coTinKhiAn = false
+      khiCoTin()
+      return
+    }
     if (Date.now() - lastRun < minGapMs) return
+    if (dangThaoTac(oChanTai) || !coTheTai()) return
     chay()
   }
 
-  function onLocalEvent() {
+  function onLocalEvent(e) {
+    if (!urlLienQuan(e?.detail?.url, chuDe)) return
     clearTimeout(henGop)
     henGop = setTimeout(khiCoTin, TRE_GOP_MS)
   }

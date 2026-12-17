@@ -45,8 +45,8 @@ describe('Ô mã giảm giá hiện mã đang áp', () => {
   })
 })
 
-describe('Ô mã giảm giá: phiếu hết điều kiện (góp ý 25/11)', () => {
-  it('máy chủ báo phiếu không dùng được: ghi "Đang giữ mã ... chưa trừ tiền", không ghi "giảm", vẫn hiện đủ thông tin phiếu', async () => {
+describe('Ô mã giảm giá: phiếu hết điều kiện', () => {
+  it('máy chủ báo phiếu không dùng được: không hiện khung "Đang giữ mã" và không trừ tiền', async () => {
     const cart = useCartStore()
     cart.items.push({ bienTheId: 1, sanPhamTen: 'Vợt', giaBan: 1_000_000, giaGoc: 1_000_000, soLuong: 1, soLuongTon: 5 })
     cart.setVoucher({ ma: 'VCH20', ten: 'Giảm 20%', loaiGiam: 1, giaTriGiam: 20, giamToiDa: 1_500_000, donToiThieu: 2_000_000 })
@@ -54,12 +54,9 @@ describe('Ô mã giảm giá: phiếu hết điều kiện (góp ý 25/11)', () 
     await cart.taiBaoGia()
     const w = mount(VoucherPanel, { attachTo: document.body })
     await flushPromises()
-    const chip = w.get('[data-testid="vp-dang-ap"]')
     expect(cart.loiPhieu).toContain('đơn tối thiểu')
-    expect(chip.text()).toContain('Đang giữ mã VCH20 - chưa đủ điều kiện, chưa trừ tiền')
-    expect(chip.text()).not.toContain('· giảm')
+    expect(w.find('[data-testid="vp-dang-ap"]').exists()).toBe(false)
     expect(cart.discountAmount).toBe(0)
-    expect(w.get('[data-testid="vp-thong-tin-phieu"]').text()).toBe('Giảm 20% · Tối đa 1.500.000 ₫ · Đơn từ 2.000.000 ₫')
     w.unmount()
   })
 })

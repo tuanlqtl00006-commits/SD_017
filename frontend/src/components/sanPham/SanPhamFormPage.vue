@@ -259,7 +259,7 @@ onMounted(async () => {
         chonTl.value = [...new Set(bts.map((b) => b.idTrongLuong).filter((id) => id && id !== kadTl))]
         chonCv.value = [...new Set(bts.map((b) => b.idChuVi).filter((id) => id && id !== kadCv))]
         bienThe.value = bts.map((b) => ({
-          key: `bt_${b.id}`,
+          key: `${b.idMauSac}-${b.idTrongLuong}-${b.idChuVi}`,
           id: b.id,
           ma: b.ma,
           idMauSac: b.idMauSac,
@@ -586,16 +586,28 @@ async function luuSanPham(xacNhanCapNhat = false) {
       duLieu.bienThes = payloadBienThe(bienThe.value)
       const mauDuocChon = [...new Set(duLieu.bienThes.map((b) => b.idMauSac))]
       duLieu.anhTheoMau = payloadAnhTheoMau(anhTheoMau, mauDuocChon)
-      duLieu.xacNhanCapNhat = true
+      duLieu.xacNhanCapNhat = Boolean(xacNhanCapNhat)
       const res = await sanPhamService.create(duLieu)
       if (res && res.ma !== duLieu.ma) {
-        toast.success(`Đã gộp vô sản phẩm trùng "${res.ten}".`)
+        toast.success(`Đã cập nhật sản phẩm "${res.ten}" (${res.ma}).`)
       } else {
         toast.success(bienThe.value.length ? `Đã thêm sản phẩm và ${soChon.value} biến thể.` : 'Đã thêm sản phẩm.')
       }
     }
     router.push('/san-pham') // về danh sách, sản phẩm mới nằm ở đầu danh sách
   } catch (loi) {
+    if (!isEdit && loi?.status === 409 && loi?.code === 'SAN_PHAM_DA_TON_TAI') {
+      const dongY = await hoiXacNhan({
+        title: 'Sản phẩm đã tồn tại',
+        message: loi.message || 'Sản phẩm có cùng thông tin đã tồn tại. Bạn có muốn cập nhật sản phẩm đó không?',
+        confirmText: 'Cập nhật sản phẩm',
+      })
+      if (dongY) {
+        dangLuu.value = false
+        return luuSanPham(true)
+      }
+      return
+    }
     toast.error(loi.message || 'Không thể lưu sản phẩm. Vui lòng thử lại.')
   } finally {
     dangLuu.value = false

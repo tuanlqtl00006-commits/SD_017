@@ -553,10 +553,14 @@ public class CuaHangService {
         LocalDateTime now = bayGio();
         for (PhieuGiamGia p : phieuRepo.findAll()) {
             if (p.getTrangThai() == null || p.getTrangThai() != 1) continue; // Ngừng hoạt động: ẩn
+            if (p.getNgayBatDau() != null && now.isBefore(p.getNgayBatDau())) continue; // Chưa tới giờ bắt đầu: ẩn
             if (p.getNgayKetThuc() != null && now.isAfter(p.getNgayKetThuc())) continue; // Hết hạn: ẩn
             boolean caNhan = Integer.valueOf(PhieuGiamGia.DOI_TUONG_KHACH_CU_THE).equals(p.getDoiTuongApDung());
             if (caNhan && !cuaKhach.contains(p.getId())) continue; // phiếu tặng riêng cho người khác: không hiện
             String lyDo = lyDoPhieuKhongDung(p, tongTien, idKhach);
+            long donMin = p.getGiaTriDonHangToiThieu() == null ? 0L : p.getGiaTriDonHangToiThieu();
+            boolean chiThieuDonToiThieu = lyDo != null && tongTien < donMin && lyDoPhieuKhongDung(p, donMin, idKhach) == null;
+            if (lyDo != null && !chiThieuDonToiThieu) continue; // Hết lượt / đã dùng hết giới hạn: ẩn
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("ma", p.getMaPhieu());
             m.put("ten", p.getTenPhieu());

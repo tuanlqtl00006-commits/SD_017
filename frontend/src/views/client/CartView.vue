@@ -17,7 +17,7 @@ const tien = computed(() =>
     tienHangSauDot: cartStore.subTotal,
     giamTheoDot: cartStore.giamTheoDot,
     giamPhieu: cartStore.discountAmount,
-    maPhieu: cartStore.appliedVoucher?.ma,
+    maPhieu: cartStore.loiPhieu ? '' : cartStore.appliedVoucher?.ma,
     coGiaoHang: true,
     phiVanChuyen: cartStore.chuaCoTinh ? null : cartStore.shippingFee, // chưa chọn tỉnh: chưa tính phí giao
     tongThanhToan: cartStore.finalTotal,

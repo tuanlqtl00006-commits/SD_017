@@ -501,13 +501,14 @@ class PhieuGiamGiaServiceTest {
     }
 
     @Test
-    void doiTrangThai_daQuaNgayKetThucVanBatTatDuoc() {
-        // Phiếu hết hạn vẫn bật / tắt được (tắt = "Ngưng hoạt động"), đúng như công tắc luôn hiện trên giao diện; không gửi mail
+    void doiTrangThai_daQuaNgayKetThucTatDuocNhungKhongKichHoatLaiDuoc() {
+        // Phiếu hết hạn: tắt được (ngưng kích hoạt), nhưng không được kích hoạt lại nếu chưa gia hạn; không gửi mail
         PhieuGiamGiaResponse goc = taoPhieuCaNhan123();
         phieus.get(0).setNgayKetThuc(LocalDateTime.now().minusMinutes(1));
         assertFalse(service.doiTrangThai(goc.id()).hoatDong());
         assertEquals(PhieuGiamGia.NGUNG_HOAT_DONG, phieus.get(0).getTrangThai());
-        assertTrue(service.doiTrangThai(goc.id()).hoatDong());
+        ApiException e = assertThrows(ApiException.class, () -> service.doiTrangThai(goc.id()));
+        assertTrue(e.getMessage().contains("hết hiệu lực"), e.getMessage());
         assertTrue(mail.thu.isEmpty());
     }
 

@@ -339,6 +339,17 @@ const phieuTrung = computed(() => {
   )
 })
 
+// Nút chọn nhanh ngày giờ kết thúc (+1 ngày, +7 ngày, +30 ngày tính từ lúc bắt đầu hoặc hiện tại)
+function chonNhanhKetThuc(soNgay) {
+  const gocChuoi = form.ngayBatDau || bayGio.value.slice(0, 16)
+  const goc = new Date(gocChuoi.replace(' ', 'T'))
+  const d = Number.isNaN(goc.getTime()) ? new Date() : goc
+  d.setDate(d.getDate() + soNgay)
+  const pad = (n) => String(n).padStart(2, '0')
+  form.ngayKetThuc = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T23:59`
+  cham('ngayKetThuc')
+}
+
 function submit() {
   // Ô bắt đầu còn là giờ mặc định (chưa ai đụng tới): lấy lại "bây giờ" mới nhất để không bị báo quá khứ khi điền form lâu
   if (!isEdit.value && !daChonBatDauThuCong.value) form.ngayBatDau = bayGioIso()
@@ -556,7 +567,34 @@ function submit() {
             :show-now="false"
             default-time="23:59"
           />
+          <div class="pgg-nhanh-ngay mt-1">
+            <span class="small text-muted">Chọn nhanh:</span>
+            <button type="button" class="pgg-chip-ngay" @click="chonNhanhKetThuc(1)">+1 ngày</button>
+            <button type="button" class="pgg-chip-ngay" @click="chonNhanhKetThuc(7)">+7 ngày</button>
+            <button type="button" class="pgg-chip-ngay" @click="chonNhanhKetThuc(30)">+30 ngày</button>
+          </div>
           <p v-if="errors.ngayKetThuc" id="pgg-ngay-kt-msg" class="ad-error">{{ errors.ngayKetThuc }}</p>
+        </div>
+
+        <div v-if="trangThaiDuKien || coGiaTriDeTinh" class="col-12">
+          <div class="pgg-tom-tat" data-testid="pgg-tom-tat">
+            <div v-if="trangThaiDuKien" class="pgg-tom-tat-dong">
+              <span class="ad-pill" :class="TRANG_THAI[trangThaiDuKien]?.pill">{{ TRANG_THAI[trangThaiDuKien]?.label }}</span>
+              <span class="small text-muted">{{ moTaTrangThai }}</span>
+            </div>
+            <div v-if="coGiaTriDeTinh" class="pgg-tom-tat-dong small">
+              <i class="bi bi-calculator text-primary" aria-hidden="true"></i>
+              <span>
+                <b>{{ nhanPhieuViDu }}</b>
+                <template v-if="phieuDangSoan.donToiThieu > 0"> · Áp cho đơn từ <b>{{ formatMoney(phieuDangSoan.donToiThieu) }}</b></template>
+                <template v-if="ketQuaViDu?.tienGiamPhieu > 0"> · Ví dụ đơn {{ formatMoney(viDu.tienHang) }} giảm thêm <b>{{ formatMoney(ketQuaViDu.tienGiamPhieu) }}</b></template>
+              </span>
+            </div>
+            <div v-if="phieuTrung.length" class="pgg-tom-tat-dong small text-warning-emphasis">
+              <i class="bi bi-info-circle" aria-hidden="true"></i>
+              <span>Có {{ phieuTrung.length }} phiếu đang chạy trùng thời gian ({{ phieuTrung.slice(0, 3).map((x) => x.ma).join(', ') }}<template v-if="phieuTrung.length > 3">…</template>). Hệ thống sẽ gợi ý phiếu giảm tốt nhất cho khách tự chọn.</span>
+            </div>
+          </div>
         </div>
 
       </div>
@@ -764,6 +802,42 @@ function submit() {
 .pgg-trung ul {
   margin: 0.4rem 0;
   padding-left: 1.1rem;
+}
+.pgg-nhanh-ngay {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+.pgg-chip-ngay {
+  border: 1px solid var(--fs-line, #e2e8f0);
+  background: #fff;
+  color: var(--fs-text-2, #334155);
+  border-radius: 999px;
+  padding: 0.12rem 0.55rem;
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.pgg-chip-ngay:hover {
+  border-color: var(--fs-primary, #0977ec);
+  color: var(--fs-primary-dark, #075fc0);
+  background: var(--fs-primary-soft, #e7f1fd);
+}
+.pgg-tom-tat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 10px;
+  background: var(--fs-surface, #f8fafc);
+  border: 1px solid var(--fs-line, #e6eaf0);
+}
+.pgg-tom-tat-dong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
 }
 .pgg-footer {
   display: flex;

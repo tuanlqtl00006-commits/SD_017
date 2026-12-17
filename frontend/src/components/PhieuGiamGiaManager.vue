@@ -176,25 +176,28 @@ const confirmContent = computed(() => {
   if (!p) return {}
   return p.hoatDong
     ? {
-        title: 'Ẩn phiếu giảm giá?',
-        message: `Phiếu ${p.ma} sẽ được ẩn và không còn áp dụng cho khách hàng. Dữ liệu vẫn được giữ lại, bạn có thể hiện lại bất cứ lúc nào.`,
-        confirmText: 'Ẩn phiếu',
+        title: 'Bỏ kích hoạt phiếu giảm giá?',
+        message: `Phiếu ${p.ma} sẽ ngưng kích hoạt và không còn hiển thị hay áp dụng cho khách hàng. Bạn có thể kích hoạt lại bất cứ lúc nào khi phiếu còn hiệu lực.`,
+        confirmText: 'Bỏ kích hoạt',
         variant: 'danger',
       }
     : {
-        title: 'Hiện lại phiếu giảm giá?',
-        message: `Phiếu ${p.ma} sẽ áp dụng lại trong khoảng ${dinhDangNgayGio(p.ngayBatDau)} - ${dinhDangNgayGio(p.ngayKetThuc)}.`,
-        confirmText: 'Hiện lại',
+        title: 'Kích hoạt phiếu giảm giá?',
+        message: `Phiếu ${p.ma} sẽ được kích hoạt và áp dụng trong khoảng ${dinhDangNgayGio(p.ngayBatDau)} - ${dinhDangNgayGio(p.ngayKetThuc)}.`,
+        confirmText: 'Kích hoạt',
         variant: 'primary',
       }
 })
 
-// Phiếu đã quá giờ kết thúc ("Đã kết thúc"): công tắc hiện TẮT và bị khóa, không bật / tắt được nữa.
-const congTacBat = (p) => p.hoatDong && !isExpired(p, bayGio.value)
-const congTacKhoa = (p) => isExpired(p, bayGio.value)
+// Phiếu đã hết lượt sử dụng?
+const hetLuot = (p) => p.soLuong != null && (p.soLuongDaDung ?? 0) >= p.soLuong
+// Phiếu đã quá giờ kết thúc ("Đã kết thúc") hoặc đã hết lượt: công tắc hiện TẮT và bị khóa, không kích hoạt được nữa.
+const congTacBat = (p) => p.hoatDong && !isExpired(p, bayGio.value) && !hetLuot(p)
+const congTacKhoa = (p) => isExpired(p, bayGio.value) || (!p.hoatDong && hetLuot(p))
 function toggleTitle(p) {
-  if (isExpired(p, bayGio.value)) return 'Đã kết thúc - công tắc tắt, không thể bật / tắt'
-  return p.hoatDong ? 'Đang bật - bấm để ngưng hoạt động' : 'Đang tắt - bấm để bật hoạt động'
+  if (isExpired(p, bayGio.value)) return 'Đã kết thúc - không thể kích hoạt lại'
+  if (!p.hoatDong && hetLuot(p)) return 'Đã hết lượt sử dụng - không thể kích hoạt lại'
+  return p.hoatDong ? 'Đang kích hoạt - bấm để bỏ kích hoạt' : 'Đang ngưng kích hoạt - bấm để kích hoạt'
 }
 
 async function confirmToggle() {
@@ -203,7 +206,7 @@ async function confirmToggle() {
   try {
     const daDoi = await phieuGiamGiaService.toggleActive(p.id)
     patchRow(daDoi) // đổi trạng thái ngay trên dòng, không chờ tải lại cả danh sách
-    toast.success(p.hoatDong ? `Đã ẩn phiếu ${p.ma}.` : `Đã hiện lại phiếu ${p.ma}.`)
+    toast.success(p.hoatDong ? `Đã bỏ kích hoạt phiếu ${p.ma}.` : `Đã kích hoạt phiếu ${p.ma}.`)
     confirmItem.value = null
     load(false, true) // đồng bộ lại với server ở nền
   } catch (e) {

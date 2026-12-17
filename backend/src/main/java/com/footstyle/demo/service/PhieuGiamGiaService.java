@@ -165,13 +165,20 @@ public class PhieuGiamGiaService {
         return toResponse(p, getKhachHangDuocTang(p.getId())).voiKetQuaMail(ketQuaMail);
     }
 
-    // Không xóa phiếu, chỉ ẩn / hiện bằng cột trạng thái. Phiếu đã hết hạn vẫn bật / tắt được (tắt = "Ngưng hoạt động").
+    // Không xóa phiếu, chỉ kích hoạt / ngưng kích hoạt bằng cột trạng thái. Không cho kích hoạt lại phiếu đã hết hạn hoặc đã hết lượt.
     @Transactional
     public PhieuGiamGiaResponse doiTrangThai(Integer id) {
         PhieuGiamGia p = timPhieu(id);
         if (dangHoatDong(p)) {
             p.setTrangThai(PhieuGiamGia.NGUNG_HOAT_DONG);
         } else {
+            LocalDateTime now = LocalDateTime.now();
+            if (p.getNgayKetThuc() != null && now.isAfter(p.getNgayKetThuc())) {
+                throw ApiException.conflict("Phiếu " + p.getMaPhieu() + " đã hết hiệu lực, không thể kích hoạt lại. Hãy gia hạn thời gian kết thúc trước.");
+            }
+            if (p.getSoLuong() != null && soLuongDaDung(p) >= p.getSoLuong()) {
+                throw ApiException.conflict("Phiếu " + p.getMaPhieu() + " đã hết lượt sử dụng, không thể kích hoạt lại.");
+            }
             p.setTrangThai(PhieuGiamGia.HOAT_DONG);
         }
         phieuRepo.save(p);

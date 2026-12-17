@@ -56,7 +56,11 @@ const maLoc = maSapXep
 const maTotNhat = computed(() => phieuTotNhat(danhSachMa.value))
 // Nút nhỏ góc trên "Áp / Đổi phiếu tốt nhất" (góp ý 22/11): chỉ hiện khi mã tốt nhất CHƯA được áp dụng.
 // Không tự áp phiếu nào: khách tự bấm nút hoặc chọn trong danh sách (mã giảm nhiều nhất xếp đầu).
-const goiY = computed(() => (maTotNhat.value && cartStore.appliedVoucher?.ma !== maTotNhat.value.ma ? maTotNhat.value : null))
+const goiY = computed(() =>
+  maTotNhat.value && (cartStore.loiPhieu || cartStore.appliedVoucher?.ma !== maTotNhat.value.ma)
+    ? maTotNhat.value
+    : null,
+)
 
 async function apDung(maNhap) {
   loi.value = ''
@@ -136,20 +140,16 @@ watch(() => cartStore.subTotal, taiDanhSachMa)
         data-testid="vp-ap-phieu-tot"
         @click="apDung(goiY.ma)"
       >
-        {{ cartStore.appliedVoucher ? 'Đổi phiếu tốt nhất' : 'Áp phiếu tốt nhất' }}
+        {{ cartStore.appliedVoucher && !cartStore.loiPhieu ? 'Đổi phiếu tốt nhất' : 'Áp phiếu tốt nhất' }}
       </button>
     </div>
 
-    <!-- Mã đang áp dụng: hiện ngay trên ô mã (cô review 14/11 [26:19]), bấm X để bỏ -->
-    <div v-if="cartStore.appliedVoucher" class="vp-applied" data-testid="vp-dang-ap">
+    <!-- Mã đang áp dụng: chỉ hiện khi mã hợp lệ (bỏ khung "Đang giữ mã" khi phiếu hết điều kiện / ngừng hoạt động) -->
+    <div v-if="cartStore.appliedVoucher && !cartStore.loiPhieu" class="vp-applied" data-testid="vp-dang-ap">
       <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
       <span class="vp-applied-text">
-        <!-- Góp ý 25/11: phiếu hết điều kiện thì không trừ tiền, chữ phải khớp (như bên quầy) -->
-        <template v-if="cartStore.loiPhieu">Đang giữ mã <strong>{{ cartStore.appliedVoucher.ma }}</strong> - chưa đủ điều kiện, chưa trừ tiền</template>
-        <template v-else>
-          Đang áp dụng mã <strong>{{ cartStore.appliedVoucher.ma }}</strong>
-          <template v-if="cartStore.discountAmount > 0"> · giảm {{ formatMoney(cartStore.discountAmount) }}</template>
-        </template>
+        Đang áp dụng mã <strong>{{ cartStore.appliedVoucher.ma }}</strong>
+        <template v-if="cartStore.discountAmount > 0"> · giảm {{ formatMoney(cartStore.discountAmount) }}</template>
         <small class="vp-applied-info" data-testid="vp-thong-tin-phieu">{{ thongTinPhieu(cartStore.appliedVoucher) }}</small>
       </span>
       <button type="button" class="vp-x" title="Bỏ mã này" aria-label="Bỏ mã giảm giá đang áp" @click="boMa"><i class="bi bi-x-lg"></i></button>
@@ -169,7 +169,7 @@ watch(() => cartStore.subTotal, taiDanhSachMa)
       >
         <span v-if="dangKiemTra" class="spinner-border spinner-border-sm"></span>
         <span class="vp-chon-chu">
-          <template v-if="cartStore.appliedVoucher">Đổi phiếu giảm giá</template>
+          <template v-if="cartStore.appliedVoucher && !cartStore.loiPhieu">Đổi phiếu giảm giá</template>
           <template v-else-if="maHopLe.length">Chọn phiếu giảm giá · {{ maHopLe.length }} mã</template>
           <template v-else>Chưa có phiếu dùng được cho đơn này</template>
         </span>

@@ -4,6 +4,7 @@ import { TAB_ID, TIEU_DE_TAB } from './suKien';
 
 const api = axios.create({
     baseURL: '/api', // Dùng proxy trong vite.config.js để chuyển hướng sang http://localhost:8081/api
+    timeout: 20_000, // Tránh treo giao diện vô hạn khi mạng / máy chủ chậm
     headers: {
         'Content-Type': 'application/json',
     }
@@ -35,7 +36,14 @@ api.interceptors.response.use(
         baoVaiTro(response.headers?.['x-vai-tro']);
         const method = response.config?.method?.toLowerCase();
         const url = response.config?.url || '';
-        if (typeof window !== 'undefined' && /^(post|put|patch|delete)$/.test(method) && !url.includes('/tinh-tien') && !url.includes('/chuyen-khoan')) {
+        if (
+            typeof window !== 'undefined' &&
+            /^(post|put|patch|delete)$/.test(method) &&
+            !url.includes('/tinh-tien') &&
+            !url.includes('/chuyen-khoan') &&
+            !url.includes('/chat') &&
+            !url.includes('/ho-tro')
+        ) {
             window.dispatchEvent(new CustomEvent('footstyle:du-lieu-doi', { detail: { method, url } }));
         }
         return response;

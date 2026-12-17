@@ -18,7 +18,7 @@ import { taoHtmlHoaDon } from '../utils/hoaDonIn'
 
 const route = useRoute()
 const toast = useToast()
-const idHoaDon = route.params.id
+const idHoaDon = computed(() => route.params.id)
 
 const data = ref(null)
 const loading = ref(true)
@@ -27,15 +27,17 @@ const loadError = ref('')
 /* ===================== Tải dữ liệu ===================== */
 
 async function load() {
+  const id = idHoaDon.value
+  if (!id) return
   loading.value = true
   loadError.value = ''
   try {
-    const res = await api.get(`/hoa-don/${idHoaDon}`)
-    setData(res.data)
+    const res = await api.get(`/hoa-don/${id}`)
+    if (String(idHoaDon.value) === String(id)) setData(res.data)
   } catch (e) {
-    loadError.value = e.message || 'Không tải được hóa đơn.'
+    if (String(idHoaDon.value) === String(id)) loadError.value = e.message || 'Không tải được hóa đơn.'
   } finally {
-    loading.value = false
+    if (String(idHoaDon.value) === String(id)) loading.value = false
   }
 }
 
@@ -47,24 +49,31 @@ function setData(d) {
 }
 
 onMounted(load)
+watch(idHoaDon, (moi, cu) => {
+  if (moi && moi !== cu) {
+    data.value = null
+    load()
+  }
+})
 
 // Có tin thay đổi hóa đơn thì tự cập nhật ngay (đơn vừa được người khác xác nhận / khách hủy... hiện ra không cần F5), kèm hỏi lại định kỳ để phòng sót (xem useAutoRefresh).
 // Không tải khi đang mở hộp thoại đổi trạng thái / sửa đơn / lịch sử / mã QR hoặc đang gửi thao tác.
 async function taiNgam() {
-  if (loading.value || !data.value) return
+  const id = idHoaDon.value
+  if (!id || loading.value || !data.value) return
   const phien = phienDuLieu
   try {
-    const res = await api.get(`/hoa-don/${idHoaDon}`)
-    if (phien === phienDuLieu) setData(res.data)
+    const res = await api.get(`/hoa-don/${id}`)
+    if (phien === phienDuLieu && String(idHoaDon.value) === String(id)) setData(res.data)
   } catch {
     // lỗi tạm thời: giữ dữ liệu đang hiện
   }
 }
 useAutoRefresh(taiNgam, 1500, {
-  chuKyMs: 4000,
-  chuKyDuPhongMs: 5000,
+  chuKyMs: 10_000,
+  chuKyDuPhongMs: 60_000,
   chuDe: ['hoa-don'],
-  coTheTai: () => !action.open && !action.saving && !moSuaDon.value && !moSuaGiao.value && !showLichSu.value && !showQrModal.value,
+  coTheTai: () => !action.open && !action.saving && !moSuaDon.value && !moSuaGiao.value && !showLichSu.value && !showQrModal.value && !moXacNhanChuyenKhoan.value && !moXacNhanHoan.value,
 })
 
 const hd = computed(() => data.value?.hoaDon ?? {})
@@ -128,8 +137,8 @@ async function moXacNhan(trangThai) {
     return
   }
 
-  // Đơn COD: phải hiện thông báo xác nhận đã nhận tiền rồi mới xác nhận đã hoàn thành đơn
-  if (trangThai === TT.HOAN_THANH && (data.value?.duocXacNhanTienCod || (hd.value.loaiDon === 2 && daThanhToan.value < Number(hd.value.thanhTien || 0)))) {
+  // Đơn COD chưa thu đủ tiền: xác nhận đã nhận tiền COD rồi mới chuyển sang Hoàn thành
+  if (trangThai === TT.HOAN_THANH && data.value?.duocXacNhanTienCod) {
     const daNhanTien = await hoiXacNhan({
       title: 'Xác nhận đã nhận tiền',
       message: `Đơn hàng ${hd.value.maHoaDon} là đơn thanh toán khi nhận hàng (COD). Bạn xác nhận đã nhận đủ số tiền ${formatMoney(hd.value.thanhTien)} từ khách hàng / đơn vị giao hàng chưa?`,
@@ -139,7 +148,7 @@ async function moXacNhan(trangThai) {
     if (!daNhanTien) return
 
     try {
-      const res = await api.post(`/hoa-don/${idHoaDon}/xac-nhan-tien-cod`)
+      const res = await api.post(`/hoa-don/${idHoaDon.value}/xac-nhan-tien-cod`)
       setData(res.data)
       toast.success('Đã xác nhận nhận đủ tiền COD.')
     } catch (e) {
@@ -198,8 +207,8 @@ async function xacNhanDoiTrangThai() {
     return
   }
 
-  // Đơn COD: phải hiện thông báo xác nhận đã nhận tiền rồi mới xác nhận đã hoàn thành đơn
-  if (action.trangThai === TT.HOAN_THANH && (data.value?.duocXacNhanTienCod || (hd.value.loaiDon === 2 && daThanhToan.value < Number(hd.value.thanhTien || 0)))) {
+  // Đơn COD chưa thu đủ tiền: xác nhận đã nhận tiền rồi mới chuyển sang Hoàn thành
+  if (action.trangThai === TT.HOAN_THANH && data.value?.duocXacNhanTienCod) {
     const daNhanTien = await hoiXacNhan({
       title: 'Xác nhận đã nhận tiền',
       message: `Đơn hàng ${hd.value.maHoaDon} là đơn thanh toán khi nhận hàng (COD). Bạn xác nhận đã nhận đủ số tiền ${formatMoney(hd.value.thanhTien)} từ khách hàng / đơn vị giao hàng chưa?`,
@@ -209,7 +218,7 @@ async function xacNhanDoiTrangThai() {
     if (!daNhanTien) return
 
     try {
-      const resCod = await api.post(`/hoa-don/${idHoaDon}/xac-nhan-tien-cod`)
+      const resCod = await api.post(`/hoa-don/${idHoaDon.value}/xac-nhan-tien-cod`)
       setData(resCod.data)
       toast.success('Đã xác nhận nhận đủ tiền COD.')
     } catch (e) {
@@ -223,7 +232,7 @@ async function xacNhanDoiTrangThai() {
   const cuaSoIn = tuDongIn ? moCuaSoIn() : null
   action.saving = true
   try {
-    const res = await api.put(`/hoa-don/${idHoaDon}/trang-thai`, {
+    const res = await api.put(`/hoa-don/${idHoaDon.value}/trang-thai`, {
       trangThaiMoi: action.trangThai,
       ghiChu,
       nguoiThaoTac: nguoiThaoTac(),
@@ -316,7 +325,7 @@ async function guiMailNhacThanhToan() {
   if (dangGuiNhac.value) return
   dangGuiNhac.value = true
   try {
-    const res = await api.post(`/hoa-don/${idHoaDon}/gui-mail-nhac-thanh-toan`)
+    const res = await api.post(`/hoa-don/${idHoaDon.value}/gui-mail-nhac-thanh-toan`)
     setData(res.data)
     toast.success(res.data?.thongBao || 'Đã gửi mail nhắc thanh toán cho khách.')
   } catch (e) {
@@ -338,7 +347,7 @@ async function adminDoiSangCod() {
   }))) return
   dangDoiCod.value = true
   try {
-    const res = await api.put(`/hoa-don/${idHoaDon}/doi-sang-cod`)
+    const res = await api.put(`/hoa-don/${idHoaDon.value}/doi-sang-cod`)
     setData(res.data)
     toast.success('Đã đổi đơn hàng sang thanh toán khi nhận hàng (COD).')
   } catch (e) {
@@ -356,10 +365,11 @@ async function adminXacNhanChuyenKhoan() {
   if (dangXacNhanCk.value) return
   dangXacNhanCk.value = true
   try {
-    const res = await api.post(`/hoa-don/${idHoaDon}/xac-nhan-thanh-toan`, { maGiaoDich: maGiaoDichCk.value.trim() })
+    const res = await api.post(`/hoa-don/${idHoaDon.value}/xac-nhan-thanh-toan`, { maGiaoDich: maGiaoDichCk.value.trim() })
     setData(res.data)
     moXacNhanChuyenKhoan.value = false
     maGiaoDichCk.value = ''
+    useChatChuaDoc().taiLai()
     toast.success('Đã xác nhận thanh toán chuyển khoản thành công.')
   } catch (e) {
     toast.error(e.message || 'Không xác nhận được thanh toán.')
@@ -379,7 +389,7 @@ async function adminXacNhanTienCod() {
   }))) return
   dangXacNhanCod.value = true
   try {
-    const res = await api.post(`/hoa-don/${idHoaDon}/xac-nhan-tien-cod`)
+    const res = await api.post(`/hoa-don/${idHoaDon.value}/xac-nhan-tien-cod`)
     setData(res.data)
     toast.success('Đã xác nhận đã nhận đủ tiền COD.')
   } catch (e) {
@@ -397,7 +407,7 @@ async function xacNhanHoanTien() {
   if (dangXacNhanHoan.value) return
   dangXacNhanHoan.value = true
   try {
-    setData((await api.post(`/hoa-don/${idHoaDon}/xac-nhan-hoan-tien`, { maGiaoDich: maGdHoan.value })).data)
+    setData((await api.post(`/hoa-don/${idHoaDon.value}/xac-nhan-hoan-tien`, { maGiaoDich: maGdHoan.value })).data)
     moXacNhanHoan.value = false
     maGdHoan.value = ''
     toast.success('Đã xác nhận hoàn tiền cho khách hàng.')
@@ -428,7 +438,7 @@ async function guiMailHetHang() {
   if (!(await hoiXacNhan({ title: 'Gửi thư báo hết hàng', message: 'Bạn có chắc muốn gửi email báo hết hàng cho khách? Đơn vẫn giữ ở Chờ xác nhận.', confirmText: 'Gửi thư' }))) return
   hetHang.dang = true
   try {
-    setData((await api.post(`/hoa-don/${idHoaDon}/bao-het-hang`)).data)
+    setData((await api.post(`/hoa-don/${idHoaDon.value}/bao-het-hang`)).data)
     hetHang.open = false
     toast.success('Đã gửi thư báo hết hàng cho khách. Đơn vẫn giữ ở Chờ xác nhận.')
   } catch (e) {
@@ -443,7 +453,7 @@ async function huyVaHoanTien() {
   hetHang.dang = true
   const ghiChu = `Hết hàng: ${hetHang.thieu.join('; ')}`.slice(0, 500)
   try {
-    setData((await api.put(`/hoa-don/${idHoaDon}/trang-thai`, { trangThaiMoi: TT.DA_HUY, ghiChu, nguoiThaoTac: nguoiThaoTac() })).data)
+    setData((await api.put(`/hoa-don/${idHoaDon.value}/trang-thai`, { trangThaiMoi: TT.DA_HUY, ghiChu, nguoiThaoTac: nguoiThaoTac() })).data)
     hetHang.open = false
     toast.success(`Đã hủy đơn ${hd.value.maHoaDon} và gửi thư báo hết hàng, hoàn tiền cho khách. Chuyển trả tiền xong thì bấm "Xác nhận đã hoàn tiền".`)
   } catch (e) {
@@ -518,6 +528,38 @@ const daThanhToan = computed(() => Number(data.value?.daThanhToan ?? 0))
           </button>
 
           <button
+            v-if="data.duocXacNhanThanhToan"
+            type="button"
+            class="ad-btn ad-btn-primary"
+            data-testid="hd-xac-nhan-ck"
+            :disabled="dangXacNhanCk"
+            @click="moXacNhanChuyenKhoan = true"
+          >
+            <i class="bi bi-check2-circle" aria-hidden="true"></i> Xác nhận đã nhận chuyển khoản
+          </button>
+          <button
+            v-if="data.duocDoiSangCod"
+            type="button"
+            class="ad-btn hd-btn-outline-warning"
+            data-testid="hd-doi-sang-cod"
+            :disabled="dangDoiCod"
+            @click="adminDoiSangCod"
+          >
+            <span v-if="dangDoiCod" class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+            <i v-else class="bi bi-cash-coin" aria-hidden="true"></i> Đổi sang COD
+          </button>
+          <button
+            v-if="data.duocXacNhanTienCod"
+            type="button"
+            class="ad-btn ad-btn-primary"
+            data-testid="hd-xac-nhan-cod"
+            :disabled="dangXacNhanCod"
+            @click="adminXacNhanTienCod"
+          >
+            <span v-if="dangXacNhanCod" class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+            <i v-else class="bi bi-cash-stack" aria-hidden="true"></i> Xác nhận đã nhận tiền COD
+          </button>
+          <button
             v-if="data.duocGuiMailNhacThanhToan && !quaHanTaiMay"
             type="button"
             class="ad-btn hd-btn-outline-warning"
@@ -556,6 +598,34 @@ const daThanhToan = computed(() => Number(data.value?.daThanhToan ?? 0))
 
     <SuaDonModal v-if="moSuaDon && data" :data="data" @close="moSuaDon = false" @saved="daSuaDon" />
     <SuaGiaoHangModal v-if="moSuaGiao && data" :data="data" :url="`/hoa-don/${idHoaDon}/sua-giao-hang`" @close="moSuaGiao = false" @saved="daSuaGiao" />
+
+    <!-- Hộp thoại: Xác nhận đã nhận chuyển khoản online -->
+    <BaseModal v-if="moXacNhanChuyenKhoan" title="Xác nhận đã nhận chuyển khoản" size="md" @close="moXacNhanChuyenKhoan = false">
+      <div class="p-1">
+        <p class="mb-2">
+          Xác nhận đã nhận đủ <strong>{{ formatMoney(Math.max(0, Number(hd.thanhTien || 0) - daThanhToan)) }}</strong> cho đơn online <strong>{{ hd.maHoaDon }}</strong>?
+        </p>
+        <p class="text-muted small mb-3">
+          Nếu đơn đang ở trạng thái Chờ xác nhận, hệ thống sẽ tự động trừ tồn kho và chuyển đơn sang <strong>Đã xác nhận</strong>.
+        </p>
+        <label class="ad-label" for="hd-ma-gd-ck">Mã giao dịch ngân hàng (không bắt buộc)</label>
+        <input
+          id="hd-ma-gd-ck"
+          v-model="maGiaoDichCk"
+          type="text"
+          class="form-control ad-control"
+          placeholder="Ví dụ: FT2612140001"
+          maxlength="100"
+        />
+      </div>
+      <template #footer>
+        <button type="button" class="ad-btn" :disabled="dangXacNhanCk" @click="moXacNhanChuyenKhoan = false">Hủy</button>
+        <button type="button" class="ad-btn ad-btn-primary" data-testid="hd-xac-nhan-ck-ok" :disabled="dangXacNhanCk" @click="adminXacNhanChuyenKhoan">
+          <span v-if="dangXacNhanCk" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+          Xác nhận đã nhận tiền
+        </button>
+      </template>
+    </BaseModal>
 
     <!-- Hộp thoại: lịch sử thao tác -->
     <BaseModal v-if="showLichSu" title="Lịch sử thao tác" size="xl" @close="showLichSu = false">

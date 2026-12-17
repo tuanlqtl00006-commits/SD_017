@@ -125,14 +125,14 @@ describe('Danh sách phiếu giảm giá: công tắc và trạng thái', () => 
     w.unmount()
   })
 
-  it('còn hạn: bấm công tắc hiện hộp xác nhận "Ẩn phiếu" rồi gọi API đổi trạng thái', async () => {
+  it('còn hạn: bấm công tắc hiện hộp xác nhận "Bỏ kích hoạt" rồi gọi API đổi trạng thái', async () => {
     const w = await montarDanhSach([2026, 10, 12])
     mock.api.put = vi.fn(async () => ({ data: phieu({ id: 1, ma: 'VCHBAT01', hoatDong: false }) }))
     mock.api.get = vi.fn(async () => ({ data: [phieu({ id: 1, ma: 'VCHBAT01', hoatDong: false }), phieu({ id: 2, ma: 'VCHTAT02', hoatDong: false })] }))
     await dong(w, 'VCHBAT01').find('button[role="switch"]').trigger('click')
     await flushPromises()
-    expect(document.body.textContent).toContain('Ẩn phiếu giảm giá?')
-    const nut = [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Ẩn phiếu')
+    expect(document.body.textContent).toContain('Bỏ kích hoạt phiếu giảm giá?')
+    const nut = [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Bỏ kích hoạt')
     nut.click()
     await flushPromises()
     expect(mock.api.put).toHaveBeenCalledTimes(1)

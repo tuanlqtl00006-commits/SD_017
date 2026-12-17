@@ -3,8 +3,8 @@
 // Khách hàng + Thông tin đơn hàng + QR chuyển khoản bên phải), nhưng chỉ hiển thị thông tin chung cho khách xem và ẩn toàn bộ thao tác nhân viên.
 // Dữ liệu do màn bán hàng gửi sang (utils/manHinhKhach.js), cập nhật ngay khi nhân viên thao tác.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { docManHinhKhach, ngheManHinhKhach } from '../utils/manHinhKhach'
-import { formatMoney } from '../utils/format'
+import { docManHinhKhach, guiLenhTuManKhach, ngheManHinhKhach } from '../utils/manHinhKhach'
+import { formatMoney, formatNgayGio } from '../utils/format'
 
 const du = ref(docManHinhKhach())
 let huyNghe = null
@@ -13,11 +13,14 @@ onMounted(() => {
   huyNghe = ngheManHinhKhach((b) => {
     if (b) du.value = b
   })
+  // Yêu cầu màn quầy gửi ngay trạng thái hiện tại để hai màn hình luôn đồng bộ song song
+  guiLenhTuManKhach({ loai: 'YEU_CAU_DONG_BO' })
 })
 onBeforeUnmount(() => huyNghe?.())
 
 const dong = computed(() => du.value?.dong ?? [])
-const coDon = computed(() => !!du.value?.maHoaDon && dong.value.length > 0)
+const laHoaDonHoanTat = computed(() => du.value?.loai === 'HOA_DON_HOAN_TAT' && !!du.value?.maHoaDon)
+const coDon = computed(() => !laHoaDonHoanTat.value && !!du.value?.maHoaDon && dong.value.length > 0)
 const tongSoLuong = computed(() => dong.value.reduce((t, d) => t + (Number(d.soLuong) || 0), 0))
 const coThongTinGiao = computed(() => {
   const nn = du.value?.nguoiNhan
@@ -31,6 +34,11 @@ function chuTien(d) {
   return `${d.dau === '-' ? '-' : ''}${formatMoney(d.so)}`
 }
 const cumThongTin = (s) => String(s || '').split(' · ')
+
+function dongHoaDonHoanTat() {
+  du.value = null
+  guiLenhTuManKhach({ loai: 'DONG_HOA_DON_HOAN_TAT' })
+}
 </script>
 
 <template>
@@ -50,8 +58,169 @@ const cumThongTin = (s) => String(s || '').split(' · ')
       </div>
     </header>
 
+    <!-- Hóa đơn vừa thanh toán thành công: bố cục 2 cột rộng đồng bộ với màn bán hàng, tận dụng hết màn hình khách -->
+    <main v-if="laHoaDonHoanTat" class="mk-hoan-tat" data-testid="mk-hoa-don-hoan-tat">
+      <!-- Banner chúc mừng toàn chiều rộng -->
+      <section class="ad-card mk-bl-banner">
+        <div class="mk-bl-dau-trai">
+          <span class="mk-bl-icon" aria-hidden="true"><i class="bi bi-check-circle-fill"></i></span>
+          <div>
+            <div class="mk-bl-tieu-de-hang">
+              <h1 class="mk-bl-tieu-de">Thanh toán thành công!</h1>
+              <span class="mk-bl-badge-ok"><i class="bi bi-patch-check-fill" aria-hidden="true"></i> Đã hoàn tất</span>
+            </div>
+            <p class="mk-bl-phu">
+              Cảm ơn quý khách đã mua sắm tại <b>{{ du.tenCuaHang || 'FootStyle' }}</b>. Vui lòng kiểm tra lại hóa đơn và sản phẩm trước khi rời quầy.
+            </p>
+          </div>
+        </div>
+        <button type="button" class="ad-btn mk-bl-nut-cho" data-testid="mk-dong-bien-lai" @click="dongHoaDonHoanTat">
+          <i class="bi bi-house" aria-hidden="true"></i> Về màn hình chờ
+        </button>
+      </section>
+
+      <!-- Bố cục 2 cột đầy màn hình (trái: Thông tin hóa đơn + Bảng sản phẩm; phải: Chi tiết thanh toán + Mã tra cứu QR) -->
+      <div class="mk-bl-luoi">
+        <div class="mk-bl-trai">
+          <!-- Thông tin chung hóa đơn -->
+          <section class="ad-card mk-khoi">
+            <div class="mk-tieu-de-hang">
+              <h2 class="mk-tieu-de m-0"><i class="bi bi-file-earmark-text" aria-hidden="true"></i> Thông tin hóa đơn</h2>
+              <span class="mk-loai-don" :class="{ 'is-giao': du.giaoHang }">
+                <i :class="du.giaoHang ? 'bi bi-truck' : 'bi bi-shop'" aria-hidden="true"></i>
+                {{ du.giaoHang ? 'Giao hàng tận nơi' : 'Nhận tại cửa hàng' }}
+              </span>
+            </div>
+            <div class="mk-bl-meta">
+              <div><span>Mã hóa đơn</span><b>{{ du.maHoaDon }}</b></div>
+              <div v-if="du.thoiGian"><span>Thời gian</span><b>{{ formatNgayGio(du.thoiGian) }}</b></div>
+              <div><span>Khách hàng</span><b>{{ du.tenKhach || 'Khách lẻ' }}<template v-if="du.sdtKhach"> · {{ du.sdtKhach }}</template></b></div>
+              <div v-if="du.tenNhanVien"><span>Nhân viên thu ngân</span><b>{{ du.tenNhanVien }}</b></div>
+              <div v-if="du.phuongThuc"><span>Phương thức thanh toán</span><b>{{ du.phuongThuc }}</b></div>
+              <div><span>Số lượng mua</span><b>{{ dong.length }} sản phẩm · {{ tongSoLuong }} món</b></div>
+            </div>
+
+            <div v-if="coThongTinGiao" class="mk-bl-giao">
+              <i class="bi bi-truck" aria-hidden="true"></i>
+              <span>
+                Giao tới: <b>{{ du.nguoiNhan.hoTen }}</b>
+                <template v-if="du.nguoiNhan.sdt"> · {{ du.nguoiNhan.sdt }}</template>
+                <template v-if="du.nguoiNhan.diaChi"> — {{ du.nguoiNhan.diaChi }}</template>
+              </span>
+            </div>
+          </section>
+
+          <!-- Bảng sản phẩm đã mua (giãn đều chiếm phần còn lại của cột trái) -->
+          <section class="ad-card mk-card mk-bl-sp-card">
+            <header class="ad-list-head mk-gio-dau">
+              <div class="ad-card-head">
+                <span class="ad-icon-box" aria-hidden="true"><i class="bi bi-bag-check"></i></span>
+                <h2 class="ad-card-title">Sản phẩm đã mua</h2>
+                <span class="ad-pill ad-pill-blue">{{ dong.length }} sản phẩm · {{ tongSoLuong }} món</span>
+              </div>
+            </header>
+
+            <div class="ad-table-wrap mk-bl-bang">
+              <div class="ad-table-scroll">
+                <table class="ad-table mk-gio">
+                  <thead>
+                    <tr>
+                      <th class="ad-col-stt">STT</th>
+                      <th class="text-center mk-cot-anh">Ảnh</th>
+                      <th>Sản phẩm</th>
+                      <th>Phân loại</th>
+                      <th class="text-end">Đơn giá</th>
+                      <th class="text-center">SL</th>
+                      <th class="text-end">Thành tiền</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="(d, i) in dong" :key="d.id || i" data-testid="mk-bl-dong">
+                      <td class="ad-col-stt">{{ i + 1 }}</td>
+                      <td class="text-center">
+                        <span class="mk-dong-anh">
+                          <img v-if="d.anh" :src="d.anh" :alt="d.ten" />
+                          <i v-else class="bi bi-image" aria-hidden="true"></i>
+                          <span v-if="d.phanTramGiam > 0" class="mk-giam-anh">-{{ d.phanTramGiam }}%</span>
+                        </span>
+                      </td>
+                      <td class="mk-cot-ten">
+                        <span class="fw-semibold d-block">{{ d.ten }}</span>
+                        <small v-if="d.ma" class="ad-code">{{ d.ma }}</small>
+                      </td>
+                      <td class="text-muted">{{ d.phanLoai || '—' }}</td>
+                      <td class="text-end ad-nowrap">
+                        <div class="fw-medium">{{ formatMoney(d.donGia) }}</div>
+                        <small v-if="d.giaGoc > d.donGia" class="d-block text-muted"><s>{{ formatMoney(d.giaGoc) }}</s></small>
+                      </td>
+                      <td class="text-center">
+                        <span class="mk-sl-badge">{{ d.soLuong }}</span>
+                      </td>
+                      <td class="text-end fw-semibold ad-nowrap mk-thanh-tien">{{ formatMoney(d.donGia * d.soLuong) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="mk-bl-cam-on">
+              <i class="bi bi-shield-check" aria-hidden="true"></i>
+              <span>Quý khách vui lòng giữ lại hóa đơn hoặc mã <b>{{ du.maHoaDon }}</b> để được hỗ trợ đổi trả & bảo hành chính hãng tại <b>{{ du.tenCuaHang || 'FootStyle' }}</b>.</span>
+            </div>
+          </section>
+        </div>
+
+        <aside class="mk-bl-phai">
+          <!-- Thẻ chi tiết thanh toán -->
+          <section class="ad-card mk-khoi mk-bl-tt-card">
+            <div class="mk-tieu-de-hang">
+              <h2 class="mk-tieu-de m-0"><i class="bi bi-receipt-cutoff" aria-hidden="true"></i> Chi tiết thanh toán</h2>
+              <span class="mk-bl-pill-paid">Đã thanh toán</span>
+            </div>
+
+            <div v-if="du.phieu" class="mk-phieu">
+              <i class="bi bi-ticket-perforated" aria-hidden="true"></i>
+              <span>
+                Đã áp dụng phiếu <b>{{ du.phieu.ma }}</b> <span class="mk-lien">(giảm <b>{{ formatMoney(du.phieu.giam) }}</b>)</span>
+                <small v-if="du.phieu.thongTin" class="mk-phieu-tt"><template v-for="(t, i) in cumThongTin(du.phieu.thongTin)" :key="i">{{ i ? ' · ' : '' }}<span class="mk-lien">{{ t }}</span></template></small>
+              </span>
+            </div>
+
+            <dl class="mk-dong-tien">
+              <div v-for="d in dongTien" :key="d.khoa">
+                <dt>{{ d.nhan }}</dt>
+                <dd :class="{ 'mk-giam': d.dau === '-' && d.so, 'mk-free': d.khoa === 'phi-van-chuyen' && d.so === 0 }">{{ chuTien(d) }}</dd>
+              </div>
+            </dl>
+
+            <div class="mk-phai-tra mk-bl-phai-tra">
+              <span>Tổng thanh toán</span>
+              <strong data-testid="mk-bl-tong">{{ formatMoney(du.tongThanhToan) }}</strong>
+            </div>
+
+            <dl class="mk-bl-chi-tiet-tt">
+              <div v-if="Number(du.tienMat) > 0"><dt>Tiền mặt khách đưa</dt><dd>{{ formatMoney(du.tienMat) }}</dd></div>
+              <div v-if="Number(du.chuyenKhoan) > 0"><dt>Đã chuyển khoản</dt><dd>{{ formatMoney(du.chuyenKhoan) }}</dd></div>
+              <div v-if="Number(du.tienThua) > 0" class="mk-bl-thua"><dt>Tiền thừa trả khách</dt><dd>{{ formatMoney(du.tienThua) }}</dd></div>
+              <div v-if="du.maGiaoDich"><dt>Mã giao dịch</dt><dd class="mk-qr-stk">{{ du.maGiaoDich }}</dd></div>
+              <div v-if="du.ghiChu"><dt>Ghi chú</dt><dd>{{ du.ghiChu }}</dd></div>
+            </dl>
+
+            <div v-if="du.qrHoaDon" class="mk-bl-qr-box">
+              <img :src="du.qrHoaDon" :alt="`Mã QR hóa đơn ${du.maHoaDon}`" class="mk-bl-qr-img" />
+              <div class="mk-bl-qr-chu">
+                <span class="mk-bl-qr-nhan">Mã QR tra cứu hóa đơn</span>
+                <b class="mk-bl-qr-ma">{{ du.maHoaDon }}</b>
+                <small>Quét mã để đối chiếu nhanh thông tin đơn hàng khi cần hỗ trợ.</small>
+              </div>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </main>
+
     <!-- Nội dung chính: cùng bố cục 2 cột giống BanHangPage.vue (trái: Giỏ hàng + Giao hàng; phải: Khách hàng + Thông tin đơn hàng) -->
-    <main v-if="coDon" class="mk-luoi">
+    <main v-else-if="coDon" class="mk-luoi">
       <!-- Cột trái -->
       <div class="mk-trai">
         <!-- Thẻ Giỏ hàng (chỉ đọc, ẩn nút quét/chọn SP, nút +/-, tồn kho, nút xóa) -->
@@ -465,6 +634,235 @@ const cumThongTin = (s) => String(s || '').split(' · ')
   white-space: nowrap;
 }
 
+/* Hóa đơn hoàn tất sau thanh toán: full-width 2 cột giống .mk-luoi để tận dụng toàn bộ màn hình khách */
+.mk-hoan-tat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem 1.75rem 1.75rem;
+}
+.mk-bl-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 1.15rem 1.5rem;
+  background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 65%);
+  border: 1px solid #bbf7d0;
+}
+.mk-bl-dau-trai {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.mk-bl-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  background: #dcfce7;
+  font-size: 2rem;
+  color: #16a34a;
+  line-height: 1;
+  flex: none;
+}
+.mk-bl-tieu-de-hang {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+.mk-bl-tieu-de {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #15803d;
+}
+.mk-bl-badge-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.65rem;
+  border-radius: 999px;
+  background: #16a34a;
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.mk-bl-phu {
+  margin: 0.2rem 0 0;
+  font-size: 0.94rem;
+  color: #475569;
+}
+.mk-bl-nut-cho {
+  white-space: nowrap;
+}
+.mk-bl-luoi {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(380px, 1fr);
+  gap: 1rem;
+  align-items: stretch;
+}
+.mk-bl-trai,
+.mk-bl-phai {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+.mk-bl-sp-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.mk-bl-bang {
+  flex: 1;
+}
+.mk-bl-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem 1.25rem;
+  padding: 0.9rem 1.1rem;
+  border-radius: 12px;
+  background: var(--fs-surface, #f8fafc);
+  border: 1px solid var(--fs-line-soft, #eef1f5);
+  font-size: 0.92rem;
+}
+.mk-bl-meta div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.mk-bl-meta span {
+  color: var(--fs-muted, #64748b);
+  font-size: 0.78rem;
+}
+.mk-bl-giao {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 0.85rem;
+  padding: 0.7rem 0.95rem;
+  border-radius: 10px;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  color: #1e3a8a;
+  font-size: 0.9rem;
+}
+.mk-bl-cam-on {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px dashed var(--fs-line, #cbd5e1);
+  color: #475569;
+  font-size: 0.88rem;
+}
+.mk-bl-cam-on .bi {
+  color: var(--fs-primary, #0977ec);
+  font-size: 1.1rem;
+  flex: none;
+}
+.mk-bl-tt-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+.mk-bl-pill-paid {
+  padding: 0.22rem 0.7rem;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #15803d;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.mk-bl-phai-tra {
+  padding: 0.95rem 0 0.35rem;
+}
+.mk-bl-phai-tra strong {
+  font-size: 1.9rem;
+}
+.mk-bl-chi-tiet-tt {
+  margin: 0.6rem 0 0;
+  padding: 0.75rem 0.9rem;
+  border-radius: 10px;
+  background: var(--fs-surface, #f8fafc);
+  border: 1px solid var(--fs-line-soft, #eef1f5);
+  font-size: 0.92rem;
+}
+.mk-bl-chi-tiet-tt:empty {
+  display: none;
+}
+.mk-bl-chi-tiet-tt div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.28rem 0;
+}
+.mk-bl-chi-tiet-tt dt {
+  color: #64748b;
+  font-weight: 500;
+}
+.mk-bl-chi-tiet-tt dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+.mk-bl-thua dt,
+.mk-bl-thua dd {
+  color: #15803d;
+  font-weight: 700;
+}
+.mk-bl-qr-box {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.95rem 1rem;
+  border-radius: 12px;
+  border: 1px solid var(--fs-line, #e6eaf0);
+  background: #f8fafc;
+}
+.mk-bl-qr-img {
+  width: 124px;
+  height: 124px;
+  border-radius: 10px;
+  background: #fff;
+  padding: 6px;
+  border: 1px solid var(--fs-line, #e6eaf0);
+  flex: none;
+}
+.mk-bl-qr-chu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+.mk-bl-qr-nhan {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.mk-bl-qr-ma {
+  font-size: 1.15rem;
+  color: var(--fs-primary-dark, #075fc0);
+}
+.mk-bl-qr-chu small {
+  font-size: 0.82rem;
+  color: #475569;
+  line-height: 1.4;
+}
+
 /* Các dòng tiền & tổng thanh toán giống .bh-tong */
 .mk-dong-tien {
   margin: 0;
@@ -611,9 +1009,16 @@ const cumThongTin = (s) => String(s || '').split(' · ')
 }
 
 @media (max-width: 960px) {
-  .mk-luoi {
+  .mk-luoi,
+  .mk-bl-luoi {
     grid-template-columns: 1fr;
+  }
+  .mk-luoi,
+  .mk-hoan-tat {
     padding: 1rem;
+  }
+  .mk-bl-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 </style>

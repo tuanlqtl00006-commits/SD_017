@@ -86,6 +86,13 @@ export function nghe(chuDe, cb) {
 function batDau() {
   if (daBatDau || typeof window === 'undefined' || typeof window.EventSource === 'undefined') return
   daBatDau = true
+  // Đóng kết nối SSE ngay khi đóng tab để trình duyệt giải phóng ngay slot kết nối HTTP
+  window.addEventListener('beforeunload', () => {
+    clearTimeout(henNoiLai)
+    clearTimeout(henCanh)
+    nguon?.close()
+    nguon = null
+  })
   // Web Locks chỉ có ở trang an toàn (localhost / https); mở bằng http://IP (điện thoại cùng Wi-Fi) thì mỗi tab một kết nối
   if (typeof BroadcastChannel === 'undefined' || !globalThis.navigator?.locks?.request) {
     moKetNoi()

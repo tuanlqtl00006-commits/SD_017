@@ -128,8 +128,9 @@ public class ChuyenKhoanQuayService {
         HoaDon hd = hoaDonChoCuaToi(idHoaDon);
         YeuCau yc = dsYeuCau.get(hd.getMaHoaDon());
         if (yc == null || !yc.daNhan() || yc.soTien() != soTienChuyenKhoan) {
-            throw ApiException.conflict("Khách hàng chưa hoàn tất chuyển khoản " + String.format("%,d", soTienChuyenKhoan).replace(',', '.')
-                    + " ₫. Vui lòng chờ khách chuyển khoản xong rồi mới thanh toán.");
+            throw ApiException.conflict("Khách hàng chưa hoàn tất chuyển khoản "
+                    + GiaoCaService.dinhDangTien(java.math.BigDecimal.valueOf(soTienChuyenKhoan))
+                    + ". Vui lòng chờ khách chuyển khoản xong rồi mới thanh toán.");
         }
     }
 

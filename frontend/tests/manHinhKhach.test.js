@@ -70,4 +70,26 @@ describe('Màn hình khách hàng', () => {
     expect(w.text()).toContain('Xin chào quý khách')
     w.unmount()
   })
+
+  it('sau khi thanh toán: hiển thị đầy đủ hóa đơn hoàn tất trên màn hình khách và cho đóng về màn hình chờ', async () => {
+    guiManHinhKhach(banChup({
+      loai: 'HOA_DON_HOAN_TAT',
+      thoiGian: '2026-12-14T11:30:00',
+      tenNhanVien: 'Nguyễn Hoàng Long',
+      tienMat: 7500000,
+      tienThua: 278000,
+    }))
+    const w = mount(ManHinhKhachView)
+    await flushPromises()
+    const bl = w.get('[data-testid="mk-hoa-don-hoan-tat"]')
+    expect(bl.text()).toContain('Thanh toán thành công')
+    expect(bl.text()).toContain('HD1001')
+    expect(bl.text()).toContain('Yonex Astrox 99 Pro')
+    expect(bl.text()).toContain('7.222.000 ₫')
+    expect(bl.text()).toContain('278.000 ₫')
+    await w.get('[data-testid="mk-dong-bien-lai"]').trigger('click')
+    await flushPromises()
+    expect(w.text()).toContain('Xin chào quý khách')
+    w.unmount()
+  })
 })

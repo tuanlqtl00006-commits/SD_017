@@ -342,11 +342,14 @@ public class BanHangService {
             long daDung = kh == null || caNhan ? 0
                     : hoaDonRepo.countByKhachHang_IdAndPhieuGiamGia_IdAndTrangThaiNot(kh.getId(), p.getId(), HoaDon.DA_HUY);
             String lyDo = PhieuApDung.lyDoKhongDung(p, tong, luc, kh != null, cuaKhach.containsKey(p.getId()), daDung);
-            Map<String, Object> m = phieuDto(p, lyDo, lyDo == null ? PhieuApDung.soTienGiam(p, tong) : 0);
-            // Chỉ thiếu giá trị đơn tối thiểu: báo cần mua thêm bao nhiêu và sẽ được giảm bao nhiêu
+            // Chỉ trả phiếu dùng được hoặc phiếu chỉ thiếu giá trị đơn tối thiểu (để gợi ý mua thêm);
+            // phiếu hết lượt sử dụng / hết giới hạn khách / không hợp lệ thì ẩn hoàn toàn khỏi màn bán hàng.
             long donMin = p.getGiaTriDonHangToiThieu() == null ? 0 : p.getGiaTriDonHangToiThieu().longValue();
-            if (lyDo != null && tong < donMin
-                    && PhieuApDung.lyDoKhongDung(p, donMin, luc, kh != null, cuaKhach.containsKey(p.getId()), daDung) == null) {
+            boolean chiThieuDonToiThieu = lyDo != null && tong < donMin
+                    && PhieuApDung.lyDoKhongDung(p, donMin, luc, kh != null, cuaKhach.containsKey(p.getId()), daDung) == null;
+            if (lyDo != null && !chiThieuDonToiThieu) continue;
+            Map<String, Object> m = phieuDto(p, lyDo, lyDo == null ? PhieuApDung.soTienGiam(p, tong) : 0);
+            if (chiThieuDonToiThieu) {
                 m.put("canMuaThem", donMin - tong);
                 m.put("giamKhiDu", PhieuApDung.soTienGiam(p, donMin));
             }

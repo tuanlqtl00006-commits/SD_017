@@ -401,8 +401,10 @@ public class HoaDonService {
         // Đơn online chuyển khoản chưa thanh toán: admin có quyền đổi sang COD trực tiếp khi khách liên hệ (không phải chờ hết 5 phút)
         response.put("duocDoiSangCod", !laTaiQuay(hd) && HoaDonSuaService.laChuyenKhoanOnline(hd.getIdPhuongThucThanhToan())
                 && trangThai == HoaDon.CHO_XAC_NHAN && daThanhToan.compareTo(BigDecimal.ZERO) <= 0);
-        // Đơn COD: trước khi chuyển sang Hoàn thành, bắt buộc phải có bước xác nhận đã nhận được tiền
-        response.put("duocXacNhanTienCod", !laTaiQuay(hd) && Integer.valueOf(1).equals(hd.getIdPhuongThucThanhToan())
+        // Đơn COD (id 1 hoặc id 3): trước khi chuyển sang Hoàn thành, bắt buộc phải có bước xác nhận đã nhận được tiền
+        boolean laCodGiaoHang = !laTaiQuay(hd) && (Integer.valueOf(1).equals(hd.getIdPhuongThucThanhToan())
+                || Integer.valueOf(3).equals(hd.getIdPhuongThucThanhToan()));
+        response.put("duocXacNhanTienCod", laCodGiaoHang
                 && (trangThai == HoaDon.DA_GIAO || trangThai == HoaDon.DANG_GIAO) && daThanhToan.compareTo(thanhTien(hd)) < 0);
         // Đơn đã hủy mà khách đã thanh toán tiền (chưa hoàn trả): nhân viên có nút "Xác nhận đã hoàn tiền"
         boolean canHoanTien = (trangThai == HoaDon.DA_HUY) && daThanhToan.compareTo(BigDecimal.ZERO) > 0;

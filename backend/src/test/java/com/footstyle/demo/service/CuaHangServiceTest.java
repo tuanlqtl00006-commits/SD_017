@@ -150,7 +150,11 @@ class CuaHangServiceTest {
         Map<String, Object> saiMa = cuaHangService.tinhTien(new CuaHangService.TinhTienRequest(gio, "KHONG-CO-MA-NAY", null, null));
         assertEquals("Mã phiếu giảm giá không tồn tại.", saiMa.get("loiPhieu"));
         assertEquals(0L, ((Number) saiMa.get("soTienGiam")).longValue());
-        assertNull(saiMa.get("phiVanChuyen"), "chưa chọn tỉnh thì chưa tính được phí giao (phí theo nơi nhận)");
+        if (Boolean.TRUE.equals(saiMa.get("mienPhiVanChuyen"))) {
+            assertEquals(0L, ((Number) saiMa.get("phiVanChuyen")).longValue(), "đơn đạt ngưỡng miễn phí ship thì phí giao là 0");
+        } else {
+            assertNull(saiMa.get("phiVanChuyen"), "chưa chọn tỉnh thì chưa tính được phí giao (phí theo nơi nhận)");
+        }
     }
 
     @Autowired

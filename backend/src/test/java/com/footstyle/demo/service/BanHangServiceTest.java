@@ -468,8 +468,8 @@ class BanHangServiceTest {
         Map<String, Object> donTo = ds.stream().filter(x -> "DONTO".equals(x.get("ma"))).findFirst().orElseThrow();
         assertEquals(100_000L, donTo.get("canMuaThem"));
         assertEquals(100_000L, donTo.get("giamKhiDu"));
-        // hết lượt thì mua thêm cũng không dùng được: không gợi ý
-        assertNull(ds.stream().filter(x -> "HETLUOT".equals(x.get("ma"))).findFirst().orElseThrow().get("canMuaThem"));
+        // hết lượt thì ẩn hoàn toàn khỏi danh sách phiếu trả về màn bán hàng (không hiển thị phiếu hết hiệu lực/hết lượt)
+        assertTrue(ds.stream().noneMatch(x -> "HETLUOT".equals(x.get("ma"))));
     }
 
     @Test
