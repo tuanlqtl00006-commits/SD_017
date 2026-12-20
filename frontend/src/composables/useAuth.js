@@ -1,12 +1,22 @@
 import { computed, reactive } from 'vue'
 import api from '../services/api'
-import { layPhien, luuPhien, xoaPhien } from '../services/phien'
+import {
+  datKhuVucHienTai,
+  KHU_VUC_ADMIN,
+  KHU_VUC_KHACH,
+  layKhuVucHienTai,
+  layPhien,
+  luuPhien,
+  xoaPhien,
+} from '../services/phien'
 import { datLaiGiaoCa } from './useGiaoCa'
 import { useCartStore } from '../stores/cart'
 
 // Trạng thái đăng nhập dùng chung toàn trang (một bản duy nhất, giống useToast).
-//  - nguoiDung: { id, ma, hoTen, email, vaiTro: 'QUAN_LY' | 'NHAN_VIEN', tenVaiTro } hoặc null
-//  - batDangNhap: backend có bật đăng nhập không (app.auth.bat); false thì dùng luôn quyền quản lý, không cần đăng nhập
+// Tách riêng 2 khu vực 'admin' (fs_phien) và 'khach' (fs_phien_khach) để mở song song trang quản trị và trang online
+// trên cùng trình duyệt không bao giờ ghi đè nhau.
+//  - nguoiDung: { id, ma, hoTen, email, vaiTro: 'QUAN_LY' | 'NHAN_VIEN' | 'THU_NGAN' | 'KHACH_HANG', tenVaiTro } hoặc null
+//  - batDangNhap: backend có bật đăng nhập không (app.auth.bat); false thì khu vực quản trị dùng luôn quyền quản lý, không cần đăng nhập
 /** Nạp lại giỏ hàng của tài khoản hiện tại (mỗi tài khoản một giỏ riêng). Chưa có pinia (vd. môi trường kiểm thử) thì bỏ qua. */
 function napLaiGioHang(lamRong = false) {
   try {
@@ -18,12 +28,22 @@ function napLaiGioHang(lamRong = false) {
   }
 }
 
+const khuVucDau = layKhuVucHienTai()
+
 const trangThai = reactive({
-  nguoiDung: layPhien()?.nguoiDung ?? null,
+  khuVuc: khuVucDau,
+  nguoiDung: layPhien(khuVucDau)?.nguoiDung ?? null,
   batDangNhap: null,
   daKhoiTao: false,
 })
-let dangKhoiTao = null
+const daKhoiTaoTheoKhuVuc = {
+  [KHU_VUC_ADMIN]: false,
+  [KHU_VUC_KHACH]: false,
+}
+const dangKhoiTaoTheoKhuVuc = {
+  [KHU_VUC_ADMIN]: null,
+  [KHU_VUC_KHACH]: null,
+}
 
 const daDangNhap = computed(() => !!trangThai.nguoiDung)
 const laQuanLy = computed(() => trangThai.nguoiDung?.vaiTro === 'QUAN_LY')
@@ -34,77 +54,122 @@ const laNhanVienBanHang = computed(() => !laQuanLy.value && !laKhachHang.value &
 // (khách hàng đăng nhập ở trang bán online không được vào trang quản trị)
 const vaiTro = computed(() => (laQuanLy.value ? 'quan-ly' : laKhachHang.value ? 'khach-hang' : laThuNgan.value ? 'thu-ngan' : 'nhan-vien'))
 
-/** Hỏi backend có bật đăng nhập không + xác nhận lại phiên đang lưu (tài khoản bị ngừng / đổi mật khẩu ở máy khác thì phải đăng nhập lại). */
-async function khoiTao() {
-  if (trangThai.daKhoiTao) return
-  if (!dangKhoiTao) {
-    dangKhoiTao = (async () => {
+/** Chuyển ngữ cảnh phiên giữa trang quản trị ('admin') và trang online ('khach'). */
+function chonKhuVuc(khuVucMoi) {
+  const kv = datKhuVucHienTai(khuVucMoi)
+  const doi = kv !== trangThai.khuVuc
+  trangThai.khuVuc = kv
+  if (doi) {
+    trangThai.nguoiDung = layPhien(kv)?.nguoiDung ?? null
+    trangThai.daKhoiTao = daKhoiTaoTheoKhuVuc[kv]
+    if (kv === KHU_VUC_KHACH) napLaiGioHang()
+  }
+  return kv
+}
+
+/** Hỏi backend có bật đăng nhập không + xác nhận lại phiên đang lưu của khu vực tương ứng. */
+async function khoiTao(khuVuc) {
+  const kv = khuVuc ? chonKhuVuc(khuVuc) : layKhuVucHienTai()
+  if (daKhoiTaoTheoKhuVuc[kv] || (!khuVuc && trangThai.daKhoiTao && trangThai.khuVuc === kv)) {
+    if (trangThai.khuVuc === kv) trangThai.daKhoiTao = true
+    return
+  }
+  if (!dangKhoiTaoTheoKhuVuc[kv]) {
+    dangKhoiTaoTheoKhuVuc[kv] = (async () => {
       try {
         const cauHinh = await api.get('/auth/cau-hinh')
         trangThai.batDangNhap = cauHinh.data?.batDangNhap !== false
-        if (!trangThai.batDangNhap || layPhien()) {
+        const phien = layPhien(kv)
+        // Khi tắt đăng nhập (app.auth.bat=false), chỉ tự vào quyền quản lý ở khu vực admin; khu vực khách vẫn giữ trạng thái vãng lai nếu chưa đăng nhập khách
+        const canXacNhan = kv === KHU_VUC_ADMIN ? !trangThai.batDangNhap || !!phien : !!phien
+        if (canXacNhan) {
           const toi = await api.get('/auth/toi')
-          trangThai.nguoiDung = toi.data
-          if (trangThai.batDangNhap) luuPhien({ ...layPhien(), nguoiDung: toi.data })
+          const nd = toi.data
+          const khopKhuVuc = kv === KHU_VUC_KHACH ? nd?.vaiTro === 'KHACH_HANG' : nd?.vaiTro !== 'KHACH_HANG'
+          if (khopKhuVuc) {
+            if (trangThai.khuVuc === kv) trangThai.nguoiDung = nd
+            if (trangThai.batDangNhap && phien) luuPhien({ ...phien, nguoiDung: nd }, kv)
+          } else {
+            xoaPhien(kv)
+            if (trangThai.khuVuc === kv) trangThai.nguoiDung = null
+          }
+        } else if (trangThai.khuVuc === kv) {
+          trangThai.nguoiDung = null
         }
       } catch (e) {
         // 401: phiên cũ không còn dùng được. Mất kết nối: giữ phiên đang lưu để giao diện vẫn mở được (API sẽ tự báo lỗi).
         if (e?.status === 401) {
-          xoaPhien()
-          trangThai.nguoiDung = null
+          xoaPhien(kv)
+          if (trangThai.khuVuc === kv) trangThai.nguoiDung = null
         }
         if (trangThai.batDangNhap === null) trangThai.batDangNhap = true
       } finally {
-        trangThai.daKhoiTao = true
-        dangKhoiTao = null
+        daKhoiTaoTheoKhuVuc[kv] = true
+        if (trangThai.khuVuc === kv) trangThai.daKhoiTao = true
+        dangKhoiTaoTheoKhuVuc[kv] = null
       }
     })()
   }
-  await dangKhoiTao
+  await dangKhoiTaoTheoKhuVuc[kv]
 }
 
-/** Đăng nhập; lỗi (sai mật khẩu, bị khóa tạm...) ném lên cho form hiển thị. */
+/** Đăng nhập quản trị / nhân viên; lỗi (sai mật khẩu, bị khóa tạm...) ném lên cho form hiển thị. */
 async function dangNhap({ taiKhoan, matKhau, nho = true }) {
   const res = await api.post('/auth/dang-nhap', { taiKhoan, matKhau })
-  ghiPhien(res.data, nho)
+  ghiPhien(res.data, nho, KHU_VUC_ADMIN)
   return res.data.nguoiDung
 }
 
 /** Đăng nhập khách hàng (bán hàng online). */
 async function dangNhapKhachHang({ taiKhoan, matKhau, nho = true }) {
   const res = await api.post('/auth/khach-hang/dang-nhap', { taiKhoan, matKhau })
-  ghiPhien(res.data, nho)
+  ghiPhien(res.data, nho, KHU_VUC_KHACH)
   return res.data.nguoiDung
 }
 
 /** Lưu phiên mới (sau đăng nhập hoặc đổi mật khẩu - backend cấp token mới). */
-function ghiPhien(kq, nho = layPhien()?.nho ?? true) {
-  if (trangThai.nguoiDung?.id !== kq.nguoiDung?.id || trangThai.nguoiDung?.vaiTro !== kq.nguoiDung?.vaiTro) datLaiGiaoCa() // đổi tài khoản: tải lại ca của người mới
-  luuPhien({ token: kq.token, hetHan: kq.hetHan, nguoiDung: kq.nguoiDung, nho })
+function ghiPhien(kq, nho, khuVuc) {
+  const kv =
+    khuVuc === KHU_VUC_ADMIN || khuVuc === KHU_VUC_KHACH
+      ? khuVuc
+      : kq?.nguoiDung?.vaiTro === 'KHACH_HANG'
+        ? KHU_VUC_KHACH
+        : KHU_VUC_ADMIN
+  const nhoHieuLuc = nho ?? layPhien(kv)?.nho ?? true
+  const phienCu = layPhien(kv)
+  if (kv === KHU_VUC_ADMIN && (phienCu?.nguoiDung?.id !== kq.nguoiDung?.id || phienCu?.nguoiDung?.vaiTro !== kq.nguoiDung?.vaiTro)) {
+    datLaiGiaoCa() // đổi tài khoản quản trị/nhân viên: tải lại ca của người mới
+  }
+  datKhuVucHienTai(kv)
+  luuPhien({ token: kq.token, hetHan: kq.hetHan, nguoiDung: kq.nguoiDung, nho: nhoHieuLuc }, kv)
+  trangThai.khuVuc = kv
   trangThai.nguoiDung = kq.nguoiDung
   trangThai.batDangNhap = true
+  daKhoiTaoTheoKhuVuc[kv] = true
   trangThai.daKhoiTao = true
-  napLaiGioHang()
+  if (kv === KHU_VUC_KHACH) napLaiGioHang()
 }
 
 /** Quản lý vừa đổi vai trò của tài khoản đang đăng nhập (biết qua header X-Vai-Tro): giữ phiên, đổi vai trò, tải lại ca theo vai trò mới. */
 function capNhatVaiTro(vaiTroMoi) {
+  if (trangThai.khuVuc !== KHU_VUC_ADMIN) return
   if (!trangThai.nguoiDung || trangThai.nguoiDung.vaiTro === vaiTroMoi) return
   const tenVaiTro = vaiTroMoi === 'QUAN_LY' ? 'Quản lý' : vaiTroMoi === 'THU_NGAN' ? 'Thu ngân' : 'Nhân viên'
   const nguoiDung = { ...trangThai.nguoiDung, vaiTro: vaiTroMoi, tenVaiTro }
-  const phien = layPhien()
-  if (phien) luuPhien({ ...phien, nguoiDung })
+  const phien = layPhien(KHU_VUC_ADMIN)
+  if (phien) luuPhien({ ...phien, nguoiDung }, KHU_VUC_ADMIN)
   trangThai.nguoiDung = nguoiDung
   datLaiGiaoCa()
 }
 
-/** Đăng xuất (token chỉ lưu ở trình duyệt nên xóa là xong). */
-function dangXuat() {
-  const coPhien = !!layPhien() || !!trangThai.nguoiDung
-  xoaPhien()
-  trangThai.nguoiDung = null
-  datLaiGiaoCa()
-  if (coPhien) napLaiGioHang(true) // đăng xuất: giỏ hàng trống (giỏ của tài khoản vẫn được giữ, đăng nhập lại sẽ thấy)
+/** Đăng xuất chỉ khu vực tương ứng (mặc định khu vực đang mở); không ảnh hưởng phiên của khu vực còn lại. */
+function dangXuat(khuVuc) {
+  const kv = khuVuc === KHU_VUC_ADMIN || khuVuc === KHU_VUC_KHACH ? khuVuc : trangThai.khuVuc
+  const coPhien = !!layPhien(kv) || (trangThai.khuVuc === kv && !!trangThai.nguoiDung)
+  xoaPhien(kv)
+  if (trangThai.khuVuc === kv) trangThai.nguoiDung = null
+  if (kv === KHU_VUC_ADMIN) datLaiGiaoCa()
+  if (kv === KHU_VUC_KHACH && coPhien) napLaiGioHang(true) // đăng xuất khách: giỏ hàng trống (giỏ của tài khoản vẫn được giữ, đăng nhập lại sẽ thấy)
 }
 
 /** Trang mở đầu sau khi đăng nhập theo vai trò. */
@@ -130,6 +195,7 @@ export function useAuth() {
     laNhanVienBanHang,
     vaiTro,
     vietTat,
+    chonKhuVuc,
     khoiTao,
     dangNhap,
     dangNhapKhachHang,
@@ -141,9 +207,14 @@ export function useAuth() {
 }
 
 /** Chỉ dùng trong test: đưa về trạng thái ban đầu. */
-export function _datLaiAuth() {
-  trangThai.nguoiDung = layPhien()?.nguoiDung ?? null
+export function _datLaiAuth(khuVuc = KHU_VUC_ADMIN) {
+  const kv = datKhuVucHienTai(khuVuc)
+  trangThai.khuVuc = kv
+  trangThai.nguoiDung = layPhien(kv)?.nguoiDung ?? null
   trangThai.batDangNhap = null
   trangThai.daKhoiTao = false
-  dangKhoiTao = null
+  daKhoiTaoTheoKhuVuc[KHU_VUC_ADMIN] = false
+  daKhoiTaoTheoKhuVuc[KHU_VUC_KHACH] = false
+  dangKhoiTaoTheoKhuVuc[KHU_VUC_ADMIN] = null
+  dangKhoiTaoTheoKhuVuc[KHU_VUC_KHACH] = null
 }

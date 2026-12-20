@@ -352,7 +352,7 @@ function handleSearch() {
                     <a
                       href="#"
                       class="vnb-lookup-item d-flex align-items-center gap-2 text-danger"
-                      @click.prevent="auth.dangXuat(); showAccountDropdown = false; router.push('/shop')"
+                      @click.prevent="auth.dangXuat('khach'); showAccountDropdown = false; router.push('/shop')"
                     >
                       <i class="bi bi-box-arrow-right fs-5"></i>
                       <span>Đăng xuất</span>

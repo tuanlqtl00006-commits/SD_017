@@ -5,7 +5,7 @@ import { layPhien } from '../services/phien'
 const TIEN_TO = 'footstyle_orders'
 
 export function khoaDonHang() {
-  const nd = layPhien()?.nguoiDung
+  const nd = layPhien('khach')?.nguoiDung
   return nd?.id ? `${TIEN_TO}_kh${nd.id}` : `${TIEN_TO}_khach`
 }
 

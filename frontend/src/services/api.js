@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { baoChuaVaoCa, baoHetPhien, baoVaiTro, layToken } from './phien';
+import { baoChuaVaoCa, baoHetPhien, baoVaiTro, layKhuVucHienTai, layToken } from './phien';
 import { TAB_ID, TIEU_DE_TAB } from './suKien';
 
 const api = axios.create({
@@ -12,7 +12,9 @@ const api = axios.create({
 
 // Gắn token đăng nhập vào mọi request (giai đoạn 3: backend chặn API khi chưa đăng nhập)
 api.interceptors.request.use((config) => {
-    const token = layToken();
+    const khuVuc = layKhuVucHienTai();
+    config._khuVucPhien = khuVuc;
+    const token = layToken(khuVuc);
     if (token && !config.headers?.Authorization) {
         config.headers = config.headers ?? {};
         config.headers.Authorization = `Bearer ${token}`;
@@ -61,8 +63,16 @@ api.interceptors.response.use(
         error.loiTheoTruong = data?.loiTheoTruong && typeof data.loiTheoTruong === 'object' ? data.loiTheoTruong : null;
         error.chiTiet = data?.chiTiet ?? null;
         // Hết phiên: chỉ báo khi người dùng đang có token đăng nhập mà bị 401 (khách vãng lai chưa đăng nhập thì không gọi dangXuat làm mất giỏ hàng)
-        if (error.status === 401 && MA_HET_PHIEN.includes(error.code) && layToken() && !String(error.config?.url ?? '').includes('/auth/dang-nhap')) {
-            baoHetPhien(error.message);
+        const reqUrl = String(error.config?.url ?? '');
+        const khuVuc = error.config?._khuVucPhien || layKhuVucHienTai();
+        if (
+            error.status === 401 &&
+            MA_HET_PHIEN.includes(error.code) &&
+            layToken(khuVuc) &&
+            !reqUrl.includes('/auth/dang-nhap') &&
+            !reqUrl.includes('/auth/khach-hang/dang-nhap')
+        ) {
+            baoHetPhien(error.message, khuVuc);
         }
         if (error.status === 409 && error.code === 'CHUA_NHAN_CA') baoChuaVaoCa();
         return Promise.reject(error);

@@ -272,7 +272,7 @@ describe('Quản lý hóa đơn - 7 mục nghiệp vụ mới', () => {
 
   // 6. Xác nhận tiền đơn COD: Trước khi chuyển sang Hoàn thành, bắt buộc phải có bước xác nhận đã nhận tiền
   describe('Mục 6: Xác nhận tiền đơn COD trước khi hoàn thành', () => {
-    it('Bấm Hoàn thành đơn COD: Hiện thông báo xác nhận đã nhận tiền, xác nhận xong mới mở popup hoàn thành đơn', async () => {
+    it('Đơn COD chưa xác nhận tiền thì ẩn Hoàn thành đơn; sau khi xác nhận đã nhận tiền COD mới hiện nút Hoàn thành đơn', async () => {
       const { hoiXacNhan } = await import('../src/composables/useXacNhan')
       const data = {
         duocXacNhanTienCod: true,
@@ -295,9 +295,12 @@ describe('Quản lý hóa đơn - 7 mục nghiệp vụ mới', () => {
       const post = vi.fn(async () => ({ data: { ...data, duocXacNhanTienCod: false } }))
       const { w } = await taoChiTietWrapper(data, vi.fn(), post)
 
-      const btnHoanThanh = w.findAll('button').find((b) => b.text().includes('Hoàn thành đơn'))
-      expect(btnHoanThanh).toBeTruthy()
-      await btnHoanThanh.trigger('click')
+      // Chưa xác nhận tiền COD -> ẩn "Hoàn thành đơn", chỉ hiện "Xác nhận đã nhận tiền COD"
+      expect(w.findAll('button').find((b) => b.text().includes('Hoàn thành đơn'))).toBeUndefined()
+      const btnXacNhanCod = w.find('[data-testid="hd-xac-nhan-cod"]')
+      expect(btnXacNhanCod.exists()).toBe(true)
+
+      await btnXacNhanCod.trigger('click')
       await flushPromises()
 
       // Đã gọi hộp thoại xác nhận đã nhận tiền
@@ -306,6 +309,38 @@ describe('Quản lý hóa đơn - 7 mục nghiệp vụ mới', () => {
       }))
       // Đã gọi API xác nhận tiền COD
       expect(post).toHaveBeenCalledWith('/hoa-don/40/xac-nhan-tien-cod')
+
+      // Sau khi xác nhận tiền COD -> ẩn nút xác nhận COD, hiện nút "Hoàn thành đơn"
+      expect(w.find('[data-testid="hd-xac-nhan-cod"]').exists()).toBe(false)
+      const btnHoanThanh = w.findAll('button').find((b) => b.text().includes('Hoàn thành đơn'))
+      expect(btnHoanThanh).toBeTruthy()
+    })
+
+    it('Đơn COD đang ở trạng thái Đang giao hàng: KHÔNG hiện nút Xác nhận đã nhận tiền COD', async () => {
+      const data = {
+        duocXacNhanTienCod: true,
+        hoaDon: {
+          id: 41,
+          maHoaDon: 'HD041',
+          loaiDon: 2,
+          tenLoaiDon: 'Trực tuyến',
+          trangThai: TT.DANG_GIAO,
+          thanhTien: 600000,
+          chuyenDuoc: [
+            { trangThai: TT.GIAO_THAT_BAI, ten: 'Giao hàng thất bại', batBuocLyDo: true },
+            { trangThai: TT.DA_GIAO, ten: 'Xác nhận đã giao' },
+          ],
+        },
+        khachHang: {},
+        giaoHang: {},
+        sanPham: [],
+        thanhToan: [],
+        lichSu: [],
+      }
+
+      const { w } = await taoChiTietWrapper(data)
+      expect(w.find('[data-testid="hd-xac-nhan-cod"]').exists()).toBe(false)
+      expect(w.findAll('button').find((b) => b.text().includes('Xác nhận đã giao'))).toBeTruthy()
     })
   })
 

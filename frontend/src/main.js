@@ -8,10 +8,19 @@ import { datXuLyChuaVaoCa, datXuLyDoiVaiTro, datXuLyHetPhien } from './services/
 import { useAuth } from './composables/useAuth'
 import { datLaiGiaoCa, useGiaoCa } from './composables/useGiaoCa'
 
-// API báo hết phiên (401): xóa phiên, về trang đăng nhập kèm lý do, đăng nhập lại xong quay về đúng trang đang mở
-datXuLyHetPhien((lyDo) => {
-  useAuth().dangXuat()
+// API báo hết phiên (401): xóa đúng phiên của khu vực bị 401 (admin hoặc khách), không làm mất phiên khu vực còn lại
+datXuLyHetPhien((lyDo, khuVuc) => {
+  useAuth().dangXuat(khuVuc)
   const hienTai = router.currentRoute.value
+  if (khuVuc === 'khach') {
+    if (hienTai.path === '/shop/tai-khoan') {
+      router.replace({
+        path: '/shop/dang-nhap',
+        query: { quayLai: hienTai.fullPath, hetPhien: lyDo || 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.' },
+      })
+    }
+    return
+  }
   if (hienTai.meta?.congKhai) return
   router.replace({
     path: '/dang-nhap',

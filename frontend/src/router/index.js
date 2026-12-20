@@ -5,7 +5,7 @@ import { THUOC_TINH_LIST } from '../constants/thuocTinh'
 import { useAuth } from '../composables/useAuth'
 import { useToast } from '../composables/useToast'
 import { useGiaoCa } from '../composables/useGiaoCa'
-import { duongDanQuayLaiAnToan } from '../services/phien'
+import { duongDanQuayLaiAnToan, khuVucTuDuongDan } from '../services/phien'
 
 // meta.roles: vai trò được vào trang ('quan-ly' | 'nhan-vien' | 'thu-ngan'); meta.congKhai: trang không cần đăng nhập.
 const QL = ['quan-ly']
@@ -19,6 +19,7 @@ const routes = [
     name: 'admin',
     redirect: () => {
       const auth = useAuth()
+      auth.chonKhuVuc('admin')
       return auth.daDangNhap.value ? auth.trangChu() : '/dang-nhap'
     },
   },
@@ -381,8 +382,10 @@ const routes = [
   },
   {
     path: '/:pathMatch(.*)*',
-    redirect: () => {
+    redirect: (to) => {
       const auth = useAuth()
+      const kv = khuVucTuDuongDan(to?.path || to?.fullPath)
+      auth.chonKhuVuc(kv)
       return auth.daDangNhap.value ? auth.trangChu() : '/shop'
     },
   },
@@ -401,10 +404,13 @@ const router = createRouter({
  */
 export async function kiemTraTruyCap(to) {
   const auth = useAuth()
-  await auth.khoiTao()
+  const duongDan = to.path || to.fullPath || '/'
+  const kv = khuVucTuDuongDan(duongDan)
+  auth.chonKhuVuc(kv)
+  await auth.khoiTao(kv)
 
   // Khách hàng chưa đăng nhập không được vào xem trang tài khoản cá nhân
-  if (to.path === '/shop/tai-khoan' && !auth.daDangNhap.value) {
+  if (duongDan === '/shop/tai-khoan' && !auth.daDangNhap.value) {
     return { path: '/shop/dang-nhap', query: { quayLai: to.fullPath } }
   }
 
@@ -413,7 +419,7 @@ export async function kiemTraTruyCap(to) {
     return duongDanQuayLaiAnToan(to.query.quayLai) || '/shop/tai-khoan'
   }
 
-  if (to.meta?.congKhai || to.matched?.some((record) => record.meta?.congKhai) || to.path?.startsWith('/shop')) {
+  if (to.meta?.congKhai || to.matched?.some((record) => record.meta?.congKhai) || duongDan.startsWith('/shop')) {
     if (to.name === 'dang-nhap' && auth.daDangNhap.value) {
       return duongDanQuayLaiAnToan(to.query.quayLai) || auth.trangChu()
     }

@@ -13,7 +13,7 @@ const KHOA_KHACH_VANG_LAI = 'footstyle_cart_khach'
 
 // Giỏ hàng lưu theo tài khoản; nếu khách thêm hàng khi chưa đăng nhập (footstyle_cart_khach) rồi mới đăng nhập/đăng ký thì tự gộp sang giỏ của tài khoản
 function khoaGioHang() {
-  const nd = layPhien()?.nguoiDung
+  const nd = layPhien('khach')?.nguoiDung
   return nd?.id ? `footstyle_cart_${nd.vaiTro}_${nd.id}` : KHOA_KHACH_VANG_LAI
 }
 
@@ -109,7 +109,7 @@ export const useCartStore = defineStore('cart', () => {
     }
     const khoa = khoaBaoGia.value
     const lan = ++lanBaoGia
-    const nd = layPhien()?.nguoiDung
+    const nd = layPhien('khach')?.nguoiDung
     try {
       const { data } = await api.post('/cua-hang/tinh-tien', {
         chiTiet: items.value.map((i) => ({ idSanPhamChiTiet: i.bienTheId, soLuong: Number(i.soLuong) || 0 })),

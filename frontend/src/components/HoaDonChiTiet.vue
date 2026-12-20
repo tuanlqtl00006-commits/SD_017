@@ -108,9 +108,11 @@ const trangThaiHienTai = computed(() => trangThaiOf(hd.value.trangThai))
 
 const THU_TU_NUT = { nguyhiem: 0, canhbao: 1, chinh: 2 }
 // 24/11 (Task 3.2): đơn online chuyển khoản chưa thanh toán thì ẩn "Xác nhận đơn" (backend cũng chặn)
+// Đơn COD chưa xác nhận đã nhận tiền thì ẩn "Hoàn thành đơn": xác nhận tiền COD xong mới hiện nút "Hoàn thành đơn"
 const dsNut = computed(() =>
   (hd.value.chuyenDuoc ?? [])
     .filter((c) => !(data.value?.choThanhToanOnline && c.trangThai === TT.DA_XAC_NHAN))
+    .filter((c) => !(data.value?.duocXacNhanTienCod && c.trangThai === TT.HOAN_THANH))
     .map((c) => ({ ...c, ...nutChuyen(hd.value.loaiDon, hd.value.trangThai, c.trangThai) }))
     .sort((a, b) => THU_TU_NUT[a.kieu] - THU_TU_NUT[b.kieu]),
 )
@@ -135,26 +137,6 @@ async function moXacNhan(trangThai) {
   if (trangThai === TT.DA_XAC_NHAN && data.value?.duocBaoHetHang) {
     moHetHang(data.value.dsThieuHang)
     return
-  }
-
-  // Đơn COD chưa thu đủ tiền: xác nhận đã nhận tiền COD rồi mới chuyển sang Hoàn thành
-  if (trangThai === TT.HOAN_THANH && data.value?.duocXacNhanTienCod) {
-    const daNhanTien = await hoiXacNhan({
-      title: 'Xác nhận đã nhận tiền',
-      message: `Đơn hàng ${hd.value.maHoaDon} là đơn thanh toán khi nhận hàng (COD). Bạn xác nhận đã nhận đủ số tiền ${formatMoney(hd.value.thanhTien)} từ khách hàng / đơn vị giao hàng chưa?`,
-      confirmText: 'Xác nhận đã nhận tiền',
-      variant: 'primary',
-    })
-    if (!daNhanTien) return
-
-    try {
-      const res = await api.post(`/hoa-don/${idHoaDon.value}/xac-nhan-tien-cod`)
-      setData(res.data)
-      toast.success('Đã xác nhận nhận đủ tiền COD.')
-    } catch (e) {
-      toast.error(e.message || 'Không thể xác nhận tiền COD.')
-      return
-    }
   }
 
   const c = (hd.value.chuyenDuoc ?? []).find((x) => x.trangThai === trangThai)
@@ -207,25 +189,6 @@ async function xacNhanDoiTrangThai() {
     return
   }
 
-  // Đơn COD chưa thu đủ tiền: xác nhận đã nhận tiền rồi mới chuyển sang Hoàn thành
-  if (action.trangThai === TT.HOAN_THANH && data.value?.duocXacNhanTienCod) {
-    const daNhanTien = await hoiXacNhan({
-      title: 'Xác nhận đã nhận tiền',
-      message: `Đơn hàng ${hd.value.maHoaDon} là đơn thanh toán khi nhận hàng (COD). Bạn xác nhận đã nhận đủ số tiền ${formatMoney(hd.value.thanhTien)} từ khách hàng / đơn vị giao hàng chưa?`,
-      confirmText: 'Xác nhận đã nhận tiền',
-      variant: 'primary',
-    })
-    if (!daNhanTien) return
-
-    try {
-      const resCod = await api.post(`/hoa-don/${idHoaDon.value}/xac-nhan-tien-cod`)
-      setData(resCod.data)
-      toast.success('Đã xác nhận nhận đủ tiền COD.')
-    } catch (e) {
-      action.error = e.message || 'Không thể xác nhận tiền COD.'
-      return
-    }
-  }
   // Chuyển sang "Đã xác nhận" thì tự mở bản in / PDF hóa đơn.
   // Cửa sổ in phải mở ngay lúc người dùng bấm (trước khi chờ máy chủ) thì trình duyệt mới không chặn; có lỗi thì đóng lại.
   const tuDongIn = action.trangThai === TT.DA_XAC_NHAN
@@ -549,7 +512,7 @@ const daThanhToan = computed(() => Number(data.value?.daThanhToan ?? 0))
             <i v-else class="bi bi-cash-coin" aria-hidden="true"></i> Đổi sang COD
           </button>
           <button
-            v-if="data.duocXacNhanTienCod"
+            v-if="data.duocXacNhanTienCod && hd.trangThai === TT.DA_GIAO"
             type="button"
             class="ad-btn ad-btn-primary"
             data-testid="hd-xac-nhan-cod"

@@ -129,7 +129,7 @@ onBeforeUnmount(() => {
 })
 function dangXuat() {
   moTaiKhoan.value = false
-  auth.dangXuat()
+  auth.dangXuat('admin')
   router.replace('/dang-nhap')
 }
 

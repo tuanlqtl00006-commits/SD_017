@@ -8,7 +8,7 @@ import {
 } from '../src/utils/banHang'
 import { chongGio, congNgayIso, demTheoCa, gomLich, ngayTrongTuan, nhanTuan, thu2CuaTuan } from '../src/utils/lichTuan'
 import { htmlBienBanGiaoCa, moTaChenhLech, thoiLuong, tinhChenhLech } from '../src/utils/giaoCa'
-import { duongDanQuayLaiAnToan, layPhien, layToken, luuPhien, xoaPhien } from '../src/services/phien'
+import { _datLaiBoNhoPhien, duongDanQuayLaiAnToan, layPhien, layToken, luuPhien, xoaPhien } from '../src/services/phien'
 import { daCauHinhNganHang } from '../src/constants/thanhToan'
 import { _datLaiAuth, useAuth } from '../src/composables/useAuth'
 import { _datLaiGiaoCa } from '../src/composables/useGiaoCa'
@@ -212,10 +212,70 @@ describe('Kiểm tra truy cập trang', () => {
 
   it('khách hàng đăng nhập ở trang bán online không vào được trang quản trị (kể cả trang của nhân viên)', async () => {
     dangNhapLa({ id: 7, ma: 'KH07', hoTen: 'Phạm Minh Châu', vaiTro: 'KHACH_HANG' })
-    expect(useAuth().vaiTro.value).toBe('khach-hang')
-    expect(await kiemTraTruyCap(trang('/ban-hang', { roles: ['nhan-vien', 'quan-ly'] }))).toBe('/shop')
-    expect(await kiemTraTruyCap(trang('/hoa-don', { roles: ['nhan-vien', 'quan-ly'] }))).toBe('/shop')
     expect(await kiemTraTruyCap(trang('/shop', { congKhai: true }, 'shop-home'))).toBe(true)
+    expect(useAuth().vaiTro.value).toBe('khach-hang')
+    // Phiên khách tách riêng (fs_phien_khach), không cấp quyền vào trang quản trị -> đưa về /dang-nhap của quản trị
+    expect(await kiemTraTruyCap(trang('/ban-hang', { roles: ['nhan-vien', 'quan-ly'] }))).toEqual({ path: '/dang-nhap', query: { quayLai: '/ban-hang' } })
+    expect(await kiemTraTruyCap(trang('/hoa-don', { roles: ['nhan-vien', 'quan-ly'] }))).toEqual({ path: '/dang-nhap', query: { quayLai: '/hoa-don' } })
+    // Quay lại trang online vẫn giữ nguyên phiên khách hàng
+    expect(await kiemTraTruyCap(trang('/shop', { congKhai: true }, 'shop-home'))).toBe(true)
+    expect(useAuth().vaiTro.value).toBe('khach-hang')
+  })
+
+  it('tách riêng phiên quản trị và khách online: đăng nhập song song 2 tab, nhân đôi tab quản trị không bị nhảy sang /shop', async () => {
+    const KH = { id: 7, ma: 'KH07', hoTen: 'Phạm Minh Châu', vaiTro: 'KHACH_HANG' }
+    // Quản trị đăng nhập không tích Ghi nhớ (sessionStorage['fs_phien']) và khách đăng nhập có Ghi nhớ (localStorage['fs_phien_khach'])
+    luuPhien({ token: 'tok.ql', hetHan: '2099-01-01T00:00:00', nguoiDung: QL, nho: false })
+    luuPhien({ token: 'tok.kh', hetHan: '2099-01-01T00:00:00', nguoiDung: KH, nho: true })
+
+    expect(sessionStorage.getItem('fs_phien')).toContain('tok.ql')
+    expect(localStorage.getItem('fs_phien_khach')).toContain('tok.kh')
+    expect(layToken('admin')).toBe('tok.ql')
+    expect(layToken('khach')).toBe('tok.kh')
+
+    api.get.mockImplementation(async (url) => {
+      if (url === '/auth/cau-hinh') return { data: { batDangNhap: true } }
+      if (url === '/auth/toi') return { data: layToken() === 'tok.kh' ? KH : QL }
+      return { data: {} }
+    })
+
+    // Mô phỏng nhân đôi tab quản trị (/thong-ke): vẫn giữ quyền Quản lý, không bị đẩy sang /shop
+    _datLaiAuth('admin')
+    expect(await kiemTraTruyCap(trang('/thong-ke', { roles: ['quan-ly'] }))).toBe(true)
+    expect(useAuth().laQuanLy.value).toBe(true)
+    expect(useAuth().trangThai.nguoiDung?.id).toBe(QL.id)
+
+    // Mở tab online (/shop/tai-khoan): đọc đúng phiên khách hàng
+    expect(await kiemTraTruyCap(trang('/shop/tai-khoan', { congKhai: true }, 'shop-account'))).toBe(true)
+    expect(useAuth().laKhachHang.value).toBe(true)
+    expect(useAuth().trangThai.nguoiDung?.id).toBe(KH.id)
+
+    // Đăng xuất bên khách KHÔNG làm mất phiên quản trị
+    useAuth().dangXuat('khach')
+    expect(layPhien('khach')).toBeNull()
+    expect(layPhien('admin')?.token).toBe('tok.ql')
+
+    // Quay lại quản trị vẫn đăng nhập bình thường
+    expect(await kiemTraTruyCap(trang('/thong-ke', { roles: ['quan-ly'] }))).toBe(true)
+    expect(useAuth().laQuanLy.value).toBe(true)
+  })
+
+  it('tự động di chuyển phiên KHACH_HANG cũ còn sót trong fs_phien sang fs_phien_khach và ưu tiên sessionStorage của tab hiện tại', () => {
+    const KH = { id: 9, ma: 'KH09', hoTen: 'Khách cũ', vaiTro: 'KHACH_HANG' }
+    localStorage.setItem('fs_phien', JSON.stringify({ token: 'old.kh', hetHan: '2099-01-01T00:00:00', nguoiDung: KH, nho: true }))
+    _datLaiBoNhoPhien()
+
+    // Khu vực quản trị không đọc nhầm phiên khách cũ mà tự chuyển sang fs_phien_khach
+    expect(layPhien('admin')).toBeNull()
+    expect(localStorage.getItem('fs_phien')).toBeNull()
+    expect(localStorage.getItem('fs_phien_khach')).toContain('old.kh')
+    expect(layPhien('khach')?.token).toBe('old.kh')
+
+    // Khi vừa có sessionStorage (nhân đôi tab không tích Ghi nhớ) vừa có localStorage (phiên cũ hơn) -> ưu tiên sessionStorage
+    localStorage.setItem('fs_phien', JSON.stringify({ token: 'tok.nv', hetHan: '2099-01-01T00:00:00', nguoiDung: NV, nho: true }))
+    sessionStorage.setItem('fs_phien', JSON.stringify({ token: 'tok.ql', hetHan: '2099-01-01T00:00:00', nguoiDung: QL, nho: false }))
+    _datLaiBoNhoPhien()
+    expect(layPhien('admin')?.token).toBe('tok.ql')
   })
 })
 

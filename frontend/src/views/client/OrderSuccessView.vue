@@ -10,7 +10,7 @@ import { layPhien } from '../../services/phien'
 const route = useRoute()
 const maHoaDon = computed(() => route.query.ma || 'HD0000')
 // Khách đã đăng nhập xem đơn trong "Đơn hàng của tôi"; khách vãng lai mới sang trang Tra cứu (cô review 14/11)
-const laKhachDangNhap = computed(() => layPhien()?.nguoiDung?.vaiTro === 'KHACH_HANG')
+const laKhachDangNhap = computed(() => layPhien('khach')?.nguoiDung?.vaiTro === 'KHACH_HANG')
 const linkXemDon = computed(() =>
   laKhachDangNhap.value
     ? { path: '/shop/tai-khoan', query: { tab: 'orders', don: maHoaDon.value } }

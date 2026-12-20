@@ -8,7 +8,7 @@ import { formatMoney } from '../utils/format'
 import { tinhGiamPhieu } from '../utils/tinhPhieu'
 
 export function laKhachDangNhap() {
-  return layPhien()?.nguoiDung?.vaiTro === 'KHACH_HANG'
+  return layPhien('khach')?.nguoiDung?.vaiTro === 'KHACH_HANG'
 }
 
 /**

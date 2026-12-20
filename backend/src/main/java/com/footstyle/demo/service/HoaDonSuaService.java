@@ -595,8 +595,8 @@ public class HoaDonSuaService {
             throw ApiException.conflict("Chỉ xác nhận tiền COD cho đơn giao hàng.");
         }
         int tt = hd.getTrangThai() == null ? HoaDon.CHO_XAC_NHAN : hd.getTrangThai();
-        if (tt == HoaDon.DA_HUY || tt == HoaDon.HOAN_THANH || tt == HoaDon.HOAN_TIEN) {
-            throw ApiException.conflict("Đơn đã kết thúc, không thể xác nhận tiền COD.");
+        if (tt != HoaDon.DA_GIAO) {
+            throw ApiException.conflict("Chỉ xác nhận tiền COD khi đơn đang ở trạng thái Đã giao hàng.");
         }
         long thanhTien = hd.getThanhTien() == null ? 0 : hd.getThanhTien().longValue();
         long daTra = daTra(hd);
