@@ -29,8 +29,9 @@ class HoaDonLuongTrangThaiTest {
     }
 
     @Test
-    void dangGiaoHang_baoDuocGiaoThatBai_nhungKhongHuyThang() {
-        assertEquals(List.of(HoaDon.DA_GIAO, HoaDon.GIAO_THAT_BAI), giaoHang(HoaDon.DANG_GIAO));
+    void dangGiaoHang_chiChuyenSangDaGiao_khongHuyThangVaKhongBaoThatBai() {
+        assertEquals(List.of(HoaDon.DA_GIAO), giaoHang(HoaDon.DANG_GIAO));
+        assertFalse(giaoHang(HoaDon.DANG_GIAO).contains(HoaDon.GIAO_THAT_BAI), "đã bỏ luồng chuyển sang giao hàng thất bại");
         assertFalse(giaoHang(HoaDon.DANG_GIAO).contains(HoaDon.DA_HUY), "hàng đang ở chỗ vận chuyển nên chưa hủy trực tiếp được");
     }
 
@@ -64,9 +65,9 @@ class HoaDonLuongTrangThaiTest {
     }
 
     @Test
-    void chiHuyVaGiaoThatBaiMoiBatBuocLyDo() {
+    void chiHuyMoiBatBuocLyDo() {
         for (int tt = 0; tt <= HoaDon.GIAO_THAT_BAI; tt++) {
-            boolean can = tt == HoaDon.DA_HUY || tt == HoaDon.GIAO_THAT_BAI;
+            boolean can = tt == HoaDon.DA_HUY;
             assertEquals(can, HoaDonLuongTrangThai.batBuocLyDo(tt), "trạng thái " + tt);
         }
     }

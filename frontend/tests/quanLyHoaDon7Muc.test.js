@@ -327,7 +327,6 @@ describe('Quản lý hóa đơn - 7 mục nghiệp vụ mới', () => {
           trangThai: TT.DANG_GIAO,
           thanhTien: 600000,
           chuyenDuoc: [
-            { trangThai: TT.GIAO_THAT_BAI, ten: 'Giao hàng thất bại', batBuocLyDo: true },
             { trangThai: TT.DA_GIAO, ten: 'Xác nhận đã giao' },
           ],
         },

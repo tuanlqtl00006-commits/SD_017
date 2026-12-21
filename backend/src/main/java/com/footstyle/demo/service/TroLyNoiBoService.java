@@ -300,9 +300,9 @@ public class TroLyNoiBoService {
                             + "• Giao ca: nút \"Ca làm việc\" → xem tổng kết (số đơn, doanh thu, tiền mặt hệ thống) → đếm và nhập tiền mặt thực tế "
                             + "→ ghi chú nếu lệch → chọn người nhận bàn giao → Giao ca. Biên bản giao ca in được ngay.",
                     new LienKet("Lịch sử giao ca", "/giao-ca")),
-            new HuongDan(new String[] {"huy don", "doi trang thai", "xac nhan don", "giao that bai", "giao lai"}, false,
+            new HuongDan(new String[] {"huy don", "doi trang thai", "xac nhan don"}, false,
                     "Đổi trạng thái hóa đơn: mở chi tiết hóa đơn, các nút chuyển trạng thái chỉ hiện đúng bước được phép. "
-                            + "Hủy đơn và Giao hàng thất bại bắt buộc ghi lý do; hủy thì hàng tự cộng lại tồn kho. Đơn Đã hoàn thành / Đã hủy không chuyển tiếp được.",
+                            + "Hủy đơn bắt buộc ghi lý do; hủy thì hàng tự cộng lại tồn kho. Đơn Đã hoàn thành / Đã hủy không chuyển tiếp được.",
                     new LienKet("Danh sách hóa đơn", "/hoa-don")),
             new HuongDan(new String[] {"them khach", "tao khach", "khach hang moi"}, false,
                     "Thêm khách hàng: Quản lý khách hàng → Thêm khách hàng. SĐT 10 số bắt đầu bằng 0, email và SĐT không trùng; ngày sinh nếu nhập thì phải đủ 15 tuổi. "

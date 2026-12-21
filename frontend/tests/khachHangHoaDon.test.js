@@ -352,12 +352,12 @@ describe('Trang hóa đơn (thiết kế mới)', () => {
     w.unmount()
   })
 
-  it('10 tab trạng thái, mỗi tab có SỐ hóa đơn, có tab Giao hàng thất bại (cô: "giao hàng thất bại chưa thể hiện") và tab Hoàn tiền', async () => {
+  it('9 tab trạng thái, mỗi tab có SỐ hóa đơn, không có tab Giao hàng thất bại, vẫn có tab Hoàn tiền', async () => {
     moApi()
     const w = await moTrang()
     const tabs = w.findAll('#hd-trang-thai option')
     expect(tabs.map((t) => t.text().replace(/\s+/g, ' '))).toEqual([
-      'Tất cả (12)', 'Chờ xác nhận (2)', 'Đã xác nhận (1)', 'Chờ giao hàng (3)', 'Đang giao hàng (1)', 'Giao hàng thất bại (2)', 'Đã giao hàng (1)', 'Đã hoàn thành (2)', 'Đã hủy (1)', 'Hoàn tiền (1)',
+      'Tất cả (12)', 'Chờ xác nhận (2)', 'Đã xác nhận (1)', 'Chờ giao hàng (3)', 'Đang giao hàng (1)', 'Đã giao hàng (1)', 'Đã hoàn thành (2)', 'Đã hủy (1)', 'Hoàn tiền (1)',
     ])
     w.unmount()
   })
@@ -386,14 +386,9 @@ describe('Trang hóa đơn (thiết kế mới)', () => {
     w.unmount()
   })
 
-  it('bấm tab "Giao hàng thất bại" gọi API với trangThai = 8; dòng đơn thất bại hiện nhãn cam', async () => {
-    moApi()
-    const w = await moTrang()
-    api.get.mockClear()
+  it('dữ liệu cũ có trangThai = 8 vẫn hiện nhãn cam "Giao hàng thất bại" trong bảng dù đã bỏ tab', async () => {
     moApi([{ ...HD[1], id: 3, maHoaDon: 'HD003', trangThai: 8 }], 1)
-    await w.find('#hd-trang-thai').setValue('8')
-    await flushPromises()
-    expect(goiDanhSach().at(-1)[1].params).toMatchObject({ page: 0, trangThai: 8 })
+    const w = await moTrang()
     const nhan = w.find('tbody .ad-pill')
     expect(nhan.text()).toBe('Giao hàng thất bại')
     expect(nhan.classes()).toContain('ad-pill-orange')

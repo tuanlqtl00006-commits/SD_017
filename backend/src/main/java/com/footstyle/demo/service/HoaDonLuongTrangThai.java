@@ -13,9 +13,8 @@
      *
      * <pre>
      * Đơn giao hàng : Chờ xác nhận -> Đã xác nhận -> Chờ giao hàng -> Đang giao hàng -> Đã giao hàng -> Đã hoàn thành
-     *                 - Chỉ hủy đơn khi còn Chờ xác nhận (hoặc sau khi Giao hàng thất bại), bắt buộc ghi lý do.
-     *                 - Đang giao hàng có thể báo "Giao hàng thất bại" (bắt buộc ghi lý do: khách không nghe máy, từ chối nhận,
-     *                   sai địa chỉ...). Từ "Giao hàng thất bại" thì giao lại (về Đang giao hàng) hoặc hủy đơn (hàng về kho nên cộng lại tồn).
+     *                 - Chỉ hủy đơn khi còn Chờ xác nhận (hoặc xử lý nốt đơn cũ ở Giao hàng thất bại), bắt buộc ghi lý do.
+     *                 - Không còn chuyển từ Đang giao hàng sang "Giao hàng thất bại" (vẫn giữ nhãn cho dữ liệu cũ).
      * Đơn tại quầy  : Chờ xác nhận -> Đã hoàn thành (thanh toán xong là xong); chỉ hủy khi còn Chờ xác nhận.
      * Đã hủy, Đã hoàn thành, Hoàn tiền là trạng thái CUỐI: không đổi được nữa.
      * </pre>
@@ -61,9 +60,9 @@
             return trangThai == HoaDon.DA_HUY || trangThai == HoaDon.HOAN_THANH || trangThai == HoaDon.HOAN_TIEN;
         }
 
-        /** Chuyển sang các trạng thái này thì bắt buộc nhập lý do: hủy đơn và giao hàng thất bại. */
+        /** Chuyển sang trạng thái này thì bắt buộc nhập lý do: hủy đơn. */
         static boolean batBuocLyDo(int trangThaiMoi) {
-            return trangThaiMoi == HoaDon.DA_HUY || trangThaiMoi == HoaDon.GIAO_THAT_BAI;
+            return trangThaiMoi == HoaDon.DA_HUY;
         }
 
         /**
@@ -92,14 +91,11 @@
                 }
                 case HoaDon.DA_XAC_NHAN -> ds.add(HoaDon.CHO_LAY_HANG);   // bước này không hủy được
                 case HoaDon.CHO_LAY_HANG -> ds.add(HoaDon.DANG_GIAO);     // bước này không hủy được
-                case HoaDon.DANG_GIAO -> {
-                    ds.add(HoaDon.DA_GIAO);
-                    ds.add(HoaDon.GIAO_THAT_BAI);
-                }
+                case HoaDon.DANG_GIAO -> ds.add(HoaDon.DA_GIAO);
                 case HoaDon.DA_GIAO -> ds.add(HoaDon.HOAN_THANH);
                 case HoaDon.GIAO_THAT_BAI -> {
                     ds.add(HoaDon.DANG_GIAO);
-                    ds.add(HoaDon.DA_HUY);   // giao không được, hàng về kho nên hủy được
+                    ds.add(HoaDon.DA_HUY);   // đơn cũ còn ở trạng thái thất bại: cho phép giao lại hoặc hủy để xử lý nốt
                 }
                 default -> { }
             }
@@ -114,9 +110,6 @@
             }
             if (moi == HoaDon.DA_HUY) {
                 return "Đơn đã giao cho đơn vị vận chuyển, không thể hủy.";
-            }
-            if (moi == HoaDon.GIAO_THAT_BAI) {
-                return "Chỉ báo giao hàng thất bại được với đơn giao hàng đang ở trạng thái \"" + ten(HoaDon.DANG_GIAO) + "\".";
             }
             return "Không thể chuyển từ \"" + ten(hienTai) + "\" sang \"" + ten(moi) + "\". Vui lòng tải lại trang.";
         }

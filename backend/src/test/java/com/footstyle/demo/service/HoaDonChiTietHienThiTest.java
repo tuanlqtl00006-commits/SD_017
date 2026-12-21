@@ -217,12 +217,12 @@ class HoaDonChiTietHienThiTest {
     }
 
     @Test
-    void chiTiet_dangGiaoHang_cungCapNutDaGiaoVaGiaoThatBai_batBuocLyDoDungChoThatBai() {
+    void chiTiet_dangGiaoHang_chiCungCapNutDaGiao() {
         hd.setTrangThai(HoaDon.DANG_GIAO);
         List<Map<String, Object>> ds = chuyenDuoc();
-        assertEquals(List.of(HoaDon.DA_GIAO, HoaDon.GIAO_THAT_BAI), ds.stream().map(m -> m.get("trangThai")).toList());
-        assertEquals(List.of(false, true), ds.stream().map(m -> m.get("batBuocLyDo")).toList());
-        assertEquals("Giao hàng thất bại", ds.get(1).get("ten"));
+        assertEquals(List.of(HoaDon.DA_GIAO), ds.stream().map(m -> m.get("trangThai")).toList());
+        assertEquals(List.of(false), ds.stream().map(m -> m.get("batBuocLyDo")).toList());
+        assertEquals("Đã giao hàng", ds.get(0).get("ten"));
         assertEquals(false, muc("hoaDon").get("laTrangThaiCuoi"));
     }
 

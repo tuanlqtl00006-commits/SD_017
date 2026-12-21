@@ -72,6 +72,7 @@ function phuMoi(id = null) {
   const khoiTao = {
     maPhieu: '', // luôn là phiếu giảm nhiều nhất do hệ thống tự áp (taiPhieu), nhân viên không chọn
     soTienGiam: null, // số tiền giảm của phiếu đã chốt (không tự cập nhật khi phiếu bị sửa)
+    phieuDaAp: null, // bản chụp thông tin phiếu đang áp (giữ nguyên khi đổi sản phẩm, chỉ kiểm tra khi bấm Thanh toán)
     giuNguyenGiamCu: false, // true nếu nhân viên chọn Hủy (giữ nguyên giảm cũ)
     khongDungPhieu: false, // true nếu nhân viên đã chọn thanh toán không dùng phiếu: không tự áp lại phiếu nào
     ghiChu: '',
@@ -141,25 +142,8 @@ useAutoRefresh(taiChoNgam, 3000, {
   oChanTai: (o) => o.type === 'number',
 })
 
-// Tải ngầm danh sách phiếu để bắt kịp khi phiếu bị sửa / tạo mới / ngừng hoạt động ở tab khác và tự áp phiếu tốt nhất
-useAutoRefresh(
-  async () => {
-    const h = hd.value
-    if (!h.id || !h.gio.length) return
-    try {
-      const moi = (await api.get('/ban-hang/phieu-giam-gia', { params: { idKhachHang: h.khach?.id, tongTien: tienHang.value } })).data
-      if (Array.isArray(moi) && hd.value.id === h.id) dongBoPhieuTotNhat(h, moi)
-    } catch {
-      // bỏ qua lỗi tải ngầm
-    }
-  },
-  3000,
-  {
-    chuKyMs: 15_000,
-    chuDe: ['phieu-giam-gia'],
-    coTheTai: () => daTaiCho.value && !dangGui.value,
-  },
-)
+// Không tải ngầm danh sách phiếu khi tab khác sửa / tắt / thêm phiếu giảm giá: giữ nguyên hiển thị trên đơn đang lên,
+// chỉ khi nhân viên bấm "Thanh toán" mới kiểm tra lại (kiemTraPhieuTruocKhiThanhToan) và hiện hộp thoại xác nhận.
 
 /** Lỗi khi thao tác hóa đơn chờ: hóa đơn đã đóng ở cửa sổ khác thì tải lại danh sách. */
 function baoLoiCho(e, macDinh) {
@@ -337,20 +321,6 @@ async function xoaDong(d) {
   }
 }
 
-async function capNhatGiaGio() {
-  if (!hdServer.value.id || dangLam.value) return
-  dangLam.value = true
-  try {
-    thayHoaDon((await api.post(`/ban-hang/hoa-don-cho/${hdServer.value.id}/cap-nhat-gia`)).data)
-    timSp.value?.taiLai()
-    toast.success('Đã cập nhật giá sản phẩm mới nhất cho hóa đơn.')
-  } catch (e) {
-    baoLoiCho(e, 'Không cập nhật được giá mới.')
-  } finally {
-    dangLam.value = false
-  }
-}
-
 const tienHang = computed(() => tongTienHang(hd.value.gio))
 const giamDot = computed(() => tienGiamDot(hd.value.gio))
 
@@ -422,21 +392,6 @@ const phieus = ref([])
 const dangTaiPhieu = ref(false)
 const daTaiPhieu = ref(false)
 let henPhieu = null
-function dongBoPhieuTotNhat(h, ds) {
-  phieus.value = ds
-  daTaiPhieu.value = true
-  if (h.p.khongDungPhieu) return
-  const tot = ds.find((p) => p.apDungDuoc) ?? null
-  if (tot) {
-    h.p.maPhieu = tot.ma
-    h.p.soTienGiam = Number(tot.soTienGiam) || 0
-    h.p.giuNguyenGiamCu = false
-  } else {
-    h.p.maPhieu = ''
-    h.p.soTienGiam = null
-    h.p.giuNguyenGiamCu = false
-  }
-}
 async function taiPhieu() {
   const h = hd.value
   if (!h.gio.length) {
@@ -444,6 +399,7 @@ async function taiPhieu() {
     daTaiPhieu.value = false
     h.p.maPhieu = ''
     h.p.soTienGiam = null
+    h.p.phieuDaAp = null
     h.p.giuNguyenGiamCu = false
     h.p.khongDungPhieu = false
     return
@@ -452,7 +408,29 @@ async function taiPhieu() {
   try {
     const moi = (await api.get('/ban-hang/phieu-giam-gia', { params: { idKhachHang: h.khach?.id, tongTien: tienHang.value } })).data
     const ds = Array.isArray(moi) ? moi : []
-    if (hd.value.id === h.id) dongBoPhieuTotNhat(h, ds)
+    const dangDung = h.p.maPhieu ? ds.find((p) => p.ma === h.p.maPhieu) : null
+    const tot = ds.find((p) => p.apDungDuoc)
+    phieus.value = ds
+    daTaiPhieu.value = true
+    if (!h.p.maPhieu) {
+      // Đơn chưa có phiếu: tự áp phiếu giảm nhiều nhất đang dùng được (09/11), trừ khi nhân viên đã chọn không dùng phiếu
+      if (!h.p.khongDungPhieu && tot) {
+        h.p.maPhieu = tot.ma
+        h.p.soTienGiam = Number(tot.soTienGiam)
+        h.p.phieuDaAp = { ...tot, apDungDuoc: true, soTienGiam: Number(tot.soTienGiam) || 0 }
+        h.p.giuNguyenGiamCu = false
+      }
+    } else {
+      // Đơn đã có phiếu: GIỮ NGUYÊN hoàn toàn phiếu và mức giảm đang áp khi thay đổi sản phẩm
+      // (kể cả không còn đủ điều kiện / ngừng hoạt động / hết lượt / có phiếu tốt hơn).
+      // Chỉ khi bấm Thanh toán mới kiểm tra lại và hiện popup confirm (kiemTraPhieuTruocKhiThanhToan).
+      if (!h.p.phieuDaAp && dangDung) {
+        h.p.phieuDaAp = { ...dangDung }
+      }
+      if (h.p.soTienGiam == null && dangDung?.apDungDuoc) {
+        h.p.soTienGiam = Number(dangDung.soTienGiam) || 0
+      }
+    }
   } catch (e) {
     phieus.value = []
     toast.error(e.message || 'Không tải được phiếu giảm giá.')
@@ -468,26 +446,19 @@ watch(
   },
   { immediate: true },
 )
-const phieuChon = computed(() => phieus.value.find((p) => p.ma === hd.value.p.maPhieu) ?? null)
-// Phiếu đang giữ mà KHÔNG còn dùng được (hết điều kiện / bị hủy / hết lượt): vẫn giữ trên đơn tới lúc bấm Thanh toán (luật 21/11),
-// nhưng KHÔNG trừ tiền (góp ý 25/11: đơn chưa đủ 2 triệu mà vẫn trừ 1,5 triệu, tổng về 0 đ).
-const phieuHetDieuKien = computed(() => !!hd.value.p.maPhieu && daTaiPhieu.value && !dangTaiPhieu.value && !phieuChon.value?.apDungDuoc)
+const phieuChon = computed(() => {
+  if (!hd.value.p.maPhieu) return null
+  return hd.value.p.phieuDaAp ?? phieus.value.find((p) => p.ma === hd.value.p.maPhieu) ?? null
+})
+// Không hiện cảnh báo "Đang giữ phiếu ... chưa đủ điều kiện" hay lỗi đỏ khi đang đổi sản phẩm:
+// giữ nguyên phiếu đang áp, chỉ khi bấm Thanh toán mới kiểm tra và hiện popup confirm.
+const phieuHetDieuKien = computed(() => false)
 const giamPhieu = computed(() => {
-  if (!hd.value.p.maPhieu || phieuHetDieuKien.value) return 0
-  // Phiếu còn dùng được: giữ mức đã chốt lúc áp (phiếu bị sửa mức thì bấm Thanh toán mới hỏi), không vượt tiền hàng
-  const giam = hd.value.p.soTienGiam != null ? Number(hd.value.p.soTienGiam) : phieuChon.value?.apDungDuoc ? Number(phieuChon.value.soTienGiam) : 0
+  if (!hd.value.p.maPhieu) return 0
+  const giam = hd.value.p.soTienGiam != null ? Number(hd.value.p.soTienGiam) : Number(phieuChon.value?.soTienGiam || 0)
   return Math.max(0, Math.min(giam, tienHang.value))
 })
-const loiPhieu = computed(() => {
-  if (!phieuHetDieuKien.value) return ''
-  const lyDo = String(phieuChon.value?.lyDo || 'đã ngừng hoạt động hoặc hết lượt')
-    .replace(/^Phiếu(?:\s+giảm giá)?\s+/i, '')
-    .replace(/\s*\(còn thiếu ([^)]+?)(?:\s+để áp dụng phiếu)?\)/i, ', thiếu $1')
-    .replace(/\.$/, '')
-  const tot = phieuTotHon.value
-  const goiY = tot ? ` Bấm ★ đổi sang ${tot.ma} (-${formatMoney(tot.soTienGiam)}).` : ''
-  return `Phiếu ${hd.value.p.maPhieu} chưa áp dụng (${lyDo}).${goiY}`
-})
+const loiPhieu = computed(() => '')
 // Phiếu giảm nhiều nhất đang dùng được (máy chủ trả danh sách đã xếp giảm nhiều nhất lên đầu).
 // Đơn đang áp phiếu khác giảm ít hơn (hoặc chưa áp / phiếu đang áp hết hiệu lực) thì hiện nút nhỏ "Đổi phiếu tốt nhất";
 // hệ thống không tự đổi (góp ý 21/11), nhân viên bấm mới đổi.
@@ -503,6 +474,7 @@ function doiPhieuTotNhat() {
   const p = hd.value.p
   p.maPhieu = tot.ma
   p.soTienGiam = Number(tot.soTienGiam)
+  p.phieuDaAp = { ...tot, apDungDuoc: true, soTienGiam: Number(tot.soTienGiam) || 0 }
   p.giuNguyenGiamCu = false
   p.khongDungPhieu = false
 }
@@ -1017,21 +989,13 @@ async function kiemTraPhieuTruocKhiThanhToan() {
     h.p.maPhieu = ma
     const chon = moi.find((p) => p.ma === ma)
     h.p.soTienGiam = chon ? Number(chon.soTienGiam) : 0
+    h.p.phieuDaAp = chon ? { ...chon, apDungDuoc: true, soTienGiam: Number(chon.soTienGiam) || 0 } : null
     h.p.giuNguyenGiamCu = false
     h.p.khongDungPhieu = !ma // chọn "không dùng phiếu" thì không tự áp lại phiếu nào cho đơn này
   }
-  /* Góp ý 23/11 (Task 2.1, 2.2): phiếu đang áp bị sửa / ngừng hoạt động thì popup chỉ 2 nút "Áp dụng" và "Hủy" (bỏ "Giữ phiếu cũ").
-   * Áp dụng: lấy thông tin mới nhất của phiếu (mức giảm mới, hoặc phiếu thay thế / không dùng phiếu khi phiếu đã ngừng) rồi thanh toán tiếp.
-   * Hủy: dừng thanh toán, về màn bán hàng; phiếu đã ngừng thì gỡ khỏi đơn, tính lại tiền như chưa áp mã - nhân viên bấm icon ★
-   * cạnh ô phiếu để tự chọn phiếu tốt nhất còn hiệu lực. Cùng cách với trang thanh toán online (CheckoutView.kiemTraTruocKhiDat). */
-  const goPhieu = () => {
-    phieus.value = moi
-    daTaiPhieu.value = true
-    h.p.maPhieu = ''
-    h.p.soTienGiam = null
-    h.p.giuNguyenGiamCu = false
-    h.p.khongDungPhieu = true // không tự áp lại: nhân viên tự bấm icon chọn phiếu tốt nhất
-  }
+  /* Phiếu đang áp bị sửa / ngừng hoạt động / hết điều kiện thì popup có 2 nút "Áp dụng" và "Hủy":
+   * Áp dụng: cập nhật theo thông tin mới nhất (mức giảm mới, hoặc phiếu thay thế / không dùng phiếu) rồi thanh toán tiếp.
+   * Hủy: đóng popup, về màn bán hàng và GIỮ NGUYÊN hoàn toàn phiếu/số tiền đang có trên đơn. */
   if (dangDungMa && !conDung) {
     const lyDo = moi.find((x) => x.ma === dangDungMa)?.lyDo || 'phiếu đã hết hạn, hết lượt hoặc bị ngừng hoạt động'
     return {
@@ -1040,7 +1004,7 @@ async function kiemTraPhieuTruocKhiThanhToan() {
         : [`Phiếu ${dangDungMa} không còn dùng được (${lyDo}).`, 'Áp dụng để thanh toán không dùng phiếu?'],
       nut: [
         { nhan: 'Áp dụng', chinh: true, lam: apDung(tot ? tot.ma : '') },
-        { nhan: 'Hủy', quayLai: true, lam: goPhieu },
+        { nhan: 'Hủy', quayLai: true, lam: () => {} },
       ],
     }
   }
@@ -1057,6 +1021,7 @@ async function kiemTraPhieuTruocKhiThanhToan() {
             daTaiPhieu.value = true
             h.p.maPhieu = dangDungMa
             h.p.soTienGiam = giamNay
+            h.p.phieuDaAp = conDung ? { ...conDung, apDungDuoc: true, soTienGiam: giamNay } : h.p.phieuDaAp
             h.p.giuNguyenGiamCu = false
           },
         },
@@ -1097,6 +1062,7 @@ async function chonTrongHoiPhieu(n) {
 function goPhieuDangAp() {
   hd.value.p.maPhieu = ''
   hd.value.p.soTienGiam = null
+  hd.value.p.phieuDaAp = null
   hd.value.p.giuNguyenGiamCu = false
   hd.value.p.khongDungPhieu = true
 }
@@ -1129,8 +1095,8 @@ async function moXacNhan() {
       dong: [loiPhieu.value, 'Áp dụng để thanh toán không dùng phiếu?'],
       nut: [
         { nhan: 'Áp dụng', chinh: true, lam: () => goPhieuDangAp() },
-        // Hủy: về màn bán hàng; phiếu không còn dùng được nên gỡ khỏi đơn (như Task 2.2)
-        { nhan: 'Hủy', quayLai: true, lam: () => goPhieuDangAp() },
+        // Hủy: đóng popup, về màn bán hàng và giữ nguyên phiếu đang có
+        { nhan: 'Hủy', quayLai: true, lam: () => {} },
       ],
     }
     return
@@ -1365,14 +1331,6 @@ const soLuongTab = (h) => tongSoLuong(h.items)
               </button>
             </div>
           </header>
-
-          <div v-if="hd.coGiaDoi && hd.gio.length" class="bh-gia-doi-banner" role="status" data-testid="bh-gia-doi-banner">
-            <i class="bi bi-tag-fill" aria-hidden="true"></i>
-            <span>Giá bán hoặc đợt giảm giá của một số sản phẩm trong giỏ vừa thay đổi. Bạn có thể áp dụng giá mới cho hóa đơn này.</span>
-            <button type="button" class="ad-btn ad-btn-sm ad-btn-primary" :disabled="dangLam || canVaoCa" data-testid="bh-cap-nhat-gia" @click="capNhatGiaGio">
-              Cập nhật giá mới
-            </button>
-          </div>
 
           <div class="ad-table-wrap">
             <div class="ad-table-scroll">
@@ -1838,23 +1796,6 @@ const soLuongTab = (h) => tongSoLuong(h.items)
 .bh-gia-doi {
   color: #c2410c;
   font-weight: 600;
-}
-.bh-gia-doi-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.6rem;
-  margin-bottom: 0.75rem;
-  padding: 0.55rem 0.85rem;
-  border-radius: 10px;
-  background: #fff7ed;
-  border: 1px solid #fed7aa;
-  color: #9a3412;
-  font-size: 0.84rem;
-}
-.bh-gia-doi-banner span {
-  flex: 1;
-  min-width: 200px;
 }
 .bh-khoi-giao .bh-tieu-de-hang {
   margin-bottom: 0.75rem;

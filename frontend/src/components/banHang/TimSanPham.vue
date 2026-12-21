@@ -77,11 +77,7 @@ async function tai(ngam = false) {
     const res = (await api.get('/ban-hang/san-pham/loc', { params })).data
     if (lan !== lanTai) return
     ds.value = res.items || []
-    // Biến thể chưa có trong giỏ luôn hiển thị đúng giá bán mới nhất từ máy chủ (kể cả khi vừa sửa giá sản phẩm / biến thể);
-    // chỉ giữ giá đã hiện cho biến thể đang nằm trong giỏ để tránh nhảy giá dòng cũ bất ngờ.
-    for (const it of ds.value) {
-      if (!trongGio(it) || !giaDaHien[it.id]) giaDaHien[it.id] = phanGia(it)
-    }
+    for (const it of ds.value) if (!giaDaHien[it.id]) giaDaHien[it.id] = phanGia(it) // lần đầu thấy: nhớ giá đang hiện
     tongSo.value = res.tongSo || 0
     if (res.boLoc) boLoc.value = res.boLoc
     if (res.trang !== undefined && res.trang + 1 !== trang.value) trang.value = res.trang + 1

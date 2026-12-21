@@ -535,8 +535,8 @@ public class HoaDonService {
 
     /**
      * Đổi trạng thái theo bảng luật trong {@link HoaDonLuongTrangThai}: đơn giao hàng đi 1 -> 2 -> 3 -> 4 -> 5 -> 6, đơn tại quầy đi thẳng 1 -> 6;
-     * chỉ hủy được khi còn Chờ xác nhận (đơn giao hàng: hoặc sau Giao hàng thất bại); Đang giao hàng báo được "Giao hàng thất bại" rồi giao lại hoặc hủy.
-     * Hủy đơn và Giao hàng thất bại bắt buộc ghi lý do. Đã hủy / Đã hoàn thành / Hoàn tiền là trạng thái cuối, không đổi nữa.
+     * chỉ hủy được khi còn Chờ xác nhận (hoặc xử lý nốt đơn cũ ở Giao hàng thất bại).
+     * Hủy đơn bắt buộc ghi lý do. Đã hủy / Đã hoàn thành / Hoàn tiền là trạng thái cuối, không đổi nữa.
      */
     @Transactional
     public Map<String, Object> doiTrangThai(Integer idHoaDon, HoaDonTrangThaiRequest req) {
@@ -555,9 +555,7 @@ public class HoaDonService {
 
         String ghiChu = req.ghiChu() == null ? "" : req.ghiChu().trim();
         if (ghiChu.isEmpty() && HoaDonLuongTrangThai.batBuocLyDo(moi)) {
-            throw ApiException.badRequest(moi == HoaDon.DA_HUY
-                    ? "Vui lòng nhập lý do hủy đơn."
-                    : "Vui lòng nhập lý do giao hàng thất bại.");
+            throw ApiException.badRequest("Vui lòng nhập lý do hủy đơn.");
         }
         if (ghiChu.length() > 500) {
             throw ApiException.badRequest("Ghi chú tối đa 500 ký tự.");
@@ -677,8 +675,8 @@ public class HoaDonService {
         ls.setNguoiThaoTac(nguoi.isEmpty() ? "Quản lý" : nguoi);
         lichSuHoaDonRepository.save(ls);
 
-        // Đơn online đổi trạng thái: gửi thư kèm thanh tiến độ (góp ý 22/11: khách xem ngay đơn tới bước nào, không phải bấm theo dõi);
-        // hủy thì thư hủy kèm lý do, hủy mà đã thanh toán thì thư hoàn tiền. Gửi ở luồng riêng nên không làm chậm thao tác.
+        // Đơn online đổi trạng thái: chỉ gửi thư ở các mốc chính (Đã xác nhận, Đang giao, Hoàn thành) để hộp thư gọn hơn;
+        // hủy thì gửi thư hủy kèm lý do, hủy mà đã thanh toán thì gửi thư hoàn tiền. Gửi ở luồng riêng nên không làm chậm thao tác.
         if (mailService != null && !laTaiQuay(hd)) {
             String email = emailNhanThongBao(hd);
             if (email != null) {
@@ -693,7 +691,7 @@ public class HoaDonService {
                     } else {
                         mailService.guiThongBaoHuyDon(ten, email, hd.getMaHoaDon(), ghiChu.isEmpty() ? null : ghiChu);
                     }
-                } else {
+                } else if (nenGuiMailTrangThai(moi)) {
                     mailService.guiCapNhatTrangThai(ten, email, hd.getMaHoaDon(), moi, ghiChu,
                             GiaoCaService.dinhDangTien(thanhTien(hd)), hd.getDiaChiGiaoHang());
                 }
@@ -701,6 +699,13 @@ public class HoaDonService {
         }
 
         return getChiTietHoaDon(hd.getId());
+    }
+
+    /** Chỉ gửi mail cập nhật ở các mốc chính (bỏ bước trung gian Chờ giao hàng / Đã giao hàng để hộp thư khách gọn hơn). */
+    static boolean nenGuiMailTrangThai(int trangThai) {
+        return trangThai == HoaDon.DA_XAC_NHAN
+                || trangThai == HoaDon.DANG_GIAO
+                || trangThai == HoaDon.HOAN_THANH;
     }
 
     /* ===================== Hàm phụ ===================== */

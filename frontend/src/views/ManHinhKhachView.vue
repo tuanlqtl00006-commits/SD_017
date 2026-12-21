@@ -268,7 +268,6 @@ function dongHoaDonHoanTat() {
                     </td>
                     <td class="text-center ad-nowrap">
                       <span class="mk-sl-badge">{{ d.soLuong }}</span>
-                      <small class="mk-sl-chi-tiet d-block text-muted">{{ d.soLuong }} × {{ formatMoney(d.donGia) }}</small>
                     </td>
                     <td class="text-end fw-semibold ad-nowrap mk-thanh-tien">{{ formatMoney(d.donGia * d.soLuong) }}</td>
                   </tr>
@@ -531,10 +530,6 @@ function dongHoaDonHoanTat() {
   border: 1px solid var(--fs-line, #e6eaf0);
   font-weight: 700;
   font-size: 0.92rem;
-}
-.mk-sl-chi-tiet {
-  font-size: 0.75rem;
-  margin-top: 2px;
 }
 .mk-thanh-tien {
   color: var(--fs-text, #18242f);

@@ -111,6 +111,7 @@ const THU_TU_NUT = { nguyhiem: 0, canhbao: 1, chinh: 2 }
 // Đơn COD chưa xác nhận đã nhận tiền thì ẩn "Hoàn thành đơn": xác nhận tiền COD xong mới hiện nút "Hoàn thành đơn"
 const dsNut = computed(() =>
   (hd.value.chuyenDuoc ?? [])
+    .filter((c) => c.trangThai !== TT.GIAO_THAT_BAI)
     .filter((c) => !(data.value?.choThanhToanOnline && c.trangThai === TT.DA_XAC_NHAN))
     .filter((c) => !(data.value?.duocXacNhanTienCod && c.trangThai === TT.HOAN_THANH))
     .map((c) => ({ ...c, ...nutChuyen(hd.value.loaiDon, hd.value.trangThai, c.trangThai) }))
@@ -125,12 +126,11 @@ const thongBaoKhoa = computed(() => {
 
 const action = reactive({ open: false, trangThai: null, title: '', ghiChu: '', error: '', saving: false, batBuoc: false })
 
-const NHAN_GHI_CHU = { [TT.DA_HUY]: 'Lý do hủy', [TT.GIAO_THAT_BAI]: 'Lý do giao hàng thất bại' }
+const NHAN_GHI_CHU = { [TT.DA_HUY]: 'Lý do hủy' }
 const GOI_Y_GHI_CHU = {
   [TT.DA_HUY]: 'Vd: Khách đổi ý, không muốn mua nữa',
-  [TT.GIAO_THAT_BAI]: 'Vd: Khách không nghe máy 3 lần / từ chối nhận hàng / sai địa chỉ',
 }
-const THIEU_LY_DO = { [TT.DA_HUY]: 'Vui lòng nhập lý do hủy đơn.', [TT.GIAO_THAT_BAI]: 'Vui lòng nhập lý do giao hàng thất bại.' }
+const THIEU_LY_DO = { [TT.DA_HUY]: 'Vui lòng nhập lý do hủy đơn.' }
 
 async function moXacNhan(trangThai) {
   // Đơn online thiếu hàng: bấm Xác nhận thì mở popup hết hàng thay cho hộp xác nhận (góp ý 16/11 [05:20–06:47])
@@ -146,7 +146,7 @@ async function moXacNhan(trangThai) {
   action.error = ''
   action.batBuoc = c ? !!c.batBuocLyDo : trangThai in THIEU_LY_DO
   const nut = nutChuyen(hd.value.loaiDon, hd.value.trangThai, trangThai)
-  action.title = trangThai === TT.DA_HUY ? 'Hủy đơn hàng' : trangThai === TT.GIAO_THAT_BAI ? 'Báo giao hàng thất bại' : nut.text
+  action.title = trangThai === TT.DA_HUY ? 'Hủy đơn hàng' : nut.text
 }
 
 // Tên người đang đăng nhập (backend cũng tự lấy theo phiên đăng nhập)
@@ -209,9 +209,6 @@ async function xacNhanDoiTrangThai() {
     if (ttThucTe === TT.DA_HUY) {
       cuaSoIn?.close?.()
       toast.success(`Đã hủy hóa đơn ${ma}`)
-    } else if (ttThucTe === TT.GIAO_THAT_BAI) {
-      cuaSoIn?.close?.()
-      toast.success(`Hóa đơn ${ma}: đã ghi nhận giao hàng thất bại`)
     } else {
       toast.success(`Hóa đơn ${ma}: ${trangThaiOf(ttThucTe).label.toLowerCase()}`)
     }
@@ -624,14 +621,11 @@ const daThanhToan = computed(() => Number(data.value?.daThanhToan ?? 0))
       </div>
     </BaseModal>
 
-    <!-- Hộp thoại: xác nhận đổi trạng thái / hủy / báo giao hàng thất bại -->
+    <!-- Hộp thoại: xác nhận đổi trạng thái / hủy -->
     <BaseModal v-if="action.open" :title="action.title" static-backdrop @close="action.open = false">
       <p class="mb-3" data-noi-dung="xac-nhan">
         <template v-if="action.trangThai === TT.DA_HUY">
           Hủy hóa đơn <strong>{{ hd.maHoaDon }}</strong>? Thao tác này không hoàn tác được; số lượng hàng của đơn sẽ được cộng lại vào kho.
-        </template>
-        <template v-else-if="action.trangThai === TT.GIAO_THAT_BAI">
-          Ghi nhận hóa đơn <strong>{{ hd.maHoaDon }}</strong> giao hàng <strong>thất bại</strong>? Sau đó có thể giao lại hoặc hủy đơn.
         </template>
         <template v-else-if="hd.trangThai === TT.GIAO_THAT_BAI && action.trangThai === TT.DANG_GIAO">
           Giao lại hóa đơn <strong>{{ hd.maHoaDon }}</strong> cho đơn vị vận chuyển?
@@ -661,12 +655,12 @@ const daThanhToan = computed(() => Number(data.value?.daThanhToan ?? 0))
         <button
           type="button"
           class="ad-btn"
-          :class="action.trangThai === TT.DA_HUY ? 'ad-btn-danger' : action.trangThai === TT.GIAO_THAT_BAI ? 'hd-btn-warning' : 'ad-btn-primary'"
+          :class="action.trangThai === TT.DA_HUY ? 'ad-btn-danger' : 'ad-btn-primary'"
           :disabled="action.saving"
           @click="xacNhanDoiTrangThai"
         >
           <span v-if="action.saving" class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-          {{ action.trangThai === TT.DA_HUY ? 'Hủy đơn' : action.trangThai === TT.GIAO_THAT_BAI ? 'Ghi nhận thất bại' : 'Xác nhận' }}
+          {{ action.trangThai === TT.DA_HUY ? 'Hủy đơn' : 'Xác nhận' }}
         </button>
       </template>
     </BaseModal>

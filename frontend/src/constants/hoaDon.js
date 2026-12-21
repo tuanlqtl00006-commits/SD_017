@@ -41,7 +41,6 @@ export const TAB_TRANG_THAI = [
   { value: TT.DA_XAC_NHAN, label: 'Đã xác nhận' },
   { value: TT.CHO_LAY_HANG, label: 'Chờ giao hàng' },
   { value: TT.DANG_GIAO, label: 'Đang giao hàng' },
-  { value: TT.GIAO_THAT_BAI, label: 'Giao hàng thất bại' },
   { value: TT.DA_GIAO, label: 'Đã giao hàng' },
   { value: TT.HOAN_THANH, label: 'Đã hoàn thành' },
   { value: TT.DA_HUY, label: 'Đã hủy' },
@@ -76,7 +75,6 @@ export const BUOC_DA_HUY = { code: TT.DA_HUY, label: 'Đã hủy', icon: 'bi-x-c
 export function nutChuyen(loaiDon, hienTai, sang) {
   if (sang === TT.DA_HUY) return { text: 'Hủy đơn', icon: 'bi-x-circle', kieu: 'nguyhiem' }
   if (sang === TT.HOAN_TIEN) return { text: 'Xác nhận hoàn tiền', icon: 'bi-cash-stack', kieu: 'canhbao' }
-  if (sang === TT.GIAO_THAT_BAI) return { text: 'Giao hàng thất bại', icon: 'bi-exclamation-triangle', kieu: 'canhbao' }
   if (sang === TT.DANG_GIAO && hienTai === TT.GIAO_THAT_BAI) return { text: 'Giao lại', icon: 'bi-arrow-repeat', kieu: 'chinh' }
   if (sang === TT.HOAN_THANH && loaiDon !== 2) return { text: 'Xác nhận thanh toán', icon: 'bi-cash-coin', kieu: 'chinh' }
   const chung = {

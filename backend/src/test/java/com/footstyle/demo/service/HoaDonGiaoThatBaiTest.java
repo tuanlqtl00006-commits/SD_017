@@ -43,46 +43,18 @@ class HoaDonGiaoThatBaiTest {
     }
 
     @Test
-    void baoGiaoThatBai_tuDangGiao_batBuocLyDo_vaGhiVaoLichSu() {
-        hd.setTrangThai(HoaDon.DANG_GIAO);
-        assertTrue(loi(() -> service.doiTrangThai(1, sang(HoaDon.GIAO_THAT_BAI, "  "))).getMessage().contains("lý do giao hàng thất bại"));
-        assertTrue(loi(() -> service.doiTrangThai(1, sang(HoaDon.GIAO_THAT_BAI, null))).getMessage().contains("lý do"));
-        assertEquals(HoaDon.DANG_GIAO, hd.getTrangThai(), "thiếu lý do thì chưa đổi");
-        assertTrue(kho.lichSu.isEmpty());
-
-        Map<String, Object> ketQua = service.doiTrangThai(1, sang(HoaDon.GIAO_THAT_BAI, "Khách không nghe máy 3 lần"));
-        assertEquals(HoaDon.GIAO_THAT_BAI, hd.getTrangThai());
-        assertEquals("Giao hàng thất bại", hanhDongCuoi());
-        assertEquals("Khách không nghe máy 3 lần", moTaCuoi());
-        assertNull(hd.getNgayGiaoThucTe(), "giao thất bại thì chưa có ngày giao thực tế");
-        @SuppressWarnings("unchecked")
-        Map<String, Object> info = (Map<String, Object>) ketQua.get("hoaDon");
-        assertEquals("Giao hàng thất bại", info.get("tenTrangThai"));
-        assertEquals(HoaDon.GIAO_THAT_BAI, info.get("trangThai"));
-    }
-
-    @Test
-    void baoGiaoThatBai_khongTraLaiTonKho() {
-        hd.setTrangThai(HoaDon.DANG_GIAO);
-        SanPhamChiTiet a = kho.bienThe(10, 5);
-        kho.themDong(a, 2);
-        service.doiTrangThai(1, sang(HoaDon.GIAO_THAT_BAI, "Sai địa chỉ"));
-        assertEquals(5, a.getSoLuongTon(), "hàng còn ở chỗ vận chuyển, chưa về kho");
-        assertTrue(kho.daLuuBienThe.isEmpty());
-    }
-
-    @Test
-    void giaoThatBaiChiBaoDuocKhiDangGiaoHang_vaChiVoiDonGiaoHang() {
-        for (int dangO : new int[] {HoaDon.CHO_XAC_NHAN, HoaDon.DA_XAC_NHAN, HoaDon.CHO_LAY_HANG, HoaDon.DA_GIAO}) {
+    void khongChoChuyenSangGiaoHangThatBaiTuMoiTrangThai() {
+        for (int dangO : new int[] {HoaDon.CHO_XAC_NHAN, HoaDon.DA_XAC_NHAN, HoaDon.CHO_LAY_HANG, HoaDon.DANG_GIAO, HoaDon.DA_GIAO}) {
             hd.setTrangThai(dangO);
-            ApiException e = loi(() -> service.doiTrangThai(1, sang(HoaDon.GIAO_THAT_BAI, "lý do")));
-            assertTrue(e.getMessage().contains("Đang giao hàng"), "từ " + dangO + ": " + e.getMessage());
+            ApiException e = loi(() -> service.doiTrangThai(1, sang(HoaDon.GIAO_THAT_BAI, "Khách không nghe máy")));
+            assertTrue(e.getMessage().contains("Không thể chuyển"), "từ " + dangO + ": " + e.getMessage());
             assertEquals(dangO, hd.getTrangThai());
         }
         hd.setLoaiDon(HoaDon.TAI_QUAY);
         hd.setTrangThai(HoaDon.CHO_XAC_NHAN);
         loi(() -> service.doiTrangThai(1, sang(HoaDon.GIAO_THAT_BAI, "lý do")));
         assertEquals(HoaDon.CHO_XAC_NHAN, hd.getTrangThai());
+        assertTrue(kho.lichSu.isEmpty());
     }
 
     @Test
@@ -136,19 +108,9 @@ class HoaDonGiaoThatBaiTest {
     }
 
     @Test
-    void baoGiaoThatBaiLanThuHai_haiNguoiCungBam_nguoiSauNhanThongBaoDaORoi() {
-        hd.setTrangThai(HoaDon.DANG_GIAO);
-        service.doiTrangThai(1, sang(HoaDon.GIAO_THAT_BAI, "Khách vắng nhà"));
-        ApiException e = loi(() -> service.doiTrangThai(1, sang(HoaDon.GIAO_THAT_BAI, "Khách vắng nhà")));
-        assertTrue(e.getMessage().contains("đã ở trạng thái \"Giao hàng thất bại\""), e.getMessage());
-        assertEquals(1, kho.lichSu.size(), "lần thứ hai không ghi thêm lịch sử");
-    }
-
-    @Test
-    void thatBaiRoiGiaoLaiRoiGiaoThanhCong_diHetDuongDenHoanThanh_vaThuTienCod() {
-        hd.setTrangThai(HoaDon.DANG_GIAO);
+    void donCuGiaoThatBai_giaoLaiRoiGiaoThanhCong_diHetDuongDenHoanThanh_vaThuTienCod() {
+        hd.setTrangThai(HoaDon.GIAO_THAT_BAI);
         hd.setThanhTien(new BigDecimal("530000"));
-        service.doiTrangThai(1, sang(HoaDon.GIAO_THAT_BAI, "Khách vắng nhà"));
         service.doiTrangThai(1, sang(HoaDon.DANG_GIAO, null));
         service.doiTrangThai(1, sang(HoaDon.DA_GIAO, null));
         assertNotNull(hd.getNgayGiaoThucTe());
@@ -168,12 +130,12 @@ class HoaDonGiaoThatBaiTest {
         assertEquals(1, kho.thanhToan.size(), "đã nhận đủ: hoàn thành không ghi thêm khoản tiền nào");
         assertEquals(0, new BigDecimal("530000").compareTo(kho.thanhToan.get(0).getSoTien()));
         assertEquals(LichSuThanhToan.DA_THANH_TOAN, kho.thanhToan.get(0).getTrangThai());
-        assertEquals(List.of("Giao hàng thất bại", "Đang giao hàng", "Đã giao hàng", "Đã hoàn thành"),
+        assertEquals(List.of("Đang giao hàng", "Đã giao hàng", "Đã hoàn thành"),
                 kho.lichSu.stream().map(l -> l.getHanhDong()).toList());
     }
 
     @Test
-    void dangGiaoHang_vanKhongHuyThang_vaGiaoThatBaiLaLoiDiDuyNhat() {
+    void dangGiaoHang_vanKhongHuyThang() {
         hd.setTrangThai(HoaDon.DANG_GIAO);
         assertTrue(loi(() -> service.doiTrangThai(1, sang(HoaDon.DA_HUY, "Khách hủy"))).getMessage().contains("không thể hủy"));
         assertEquals(HoaDon.DANG_GIAO, hd.getTrangThai());

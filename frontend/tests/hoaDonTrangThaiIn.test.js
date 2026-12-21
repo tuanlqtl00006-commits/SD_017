@@ -42,12 +42,12 @@ describe('Trạng thái hóa đơn: khớp backend', () => {
     for (const dangXuLy of [1, 2, 3, 4, 5, 8]) expect(laTrangThaiCuoi(dangXuLy), `mã ${dangXuLy}`).toBe(false)
   })
 
-  it('mỗi trạng thái có đúng một tab (trừ "Tất cả"); "Giao hàng thất bại" nằm ngay sau "Đang giao hàng"', () => {
+  it('các tab trạng thái (trừ "Tất cả") gồm đủ các trạng thái hoạt động, không có tab "Giao hàng thất bại"', () => {
     const giaTri = TAB_TRANG_THAI.map((t) => t.value)
     expect(giaTri[0]).toBe(null)
-    expect(giaTri.slice(1).sort()).toEqual(Object.values(TT).sort())
+    expect(giaTri.slice(1).sort()).toEqual(Object.values(TT).filter((v) => v !== TT.GIAO_THAT_BAI).sort())
     const nhan = TAB_TRANG_THAI.map((t) => t.label)
-    expect(nhan.indexOf('Giao hàng thất bại')).toBe(nhan.indexOf('Đang giao hàng') + 1)
+    expect(nhan).not.toContain('Giao hàng thất bại')
     for (const t of TAB_TRANG_THAI.slice(1)) expect(t.label, `tab ${t.value}`).toBe(TRANG_THAI_HOA_DON[t.value].label)
   })
 
@@ -60,9 +60,8 @@ describe('Trạng thái hóa đơn: khớp backend', () => {
 })
 
 describe('Nút đổi trạng thái', () => {
-  it('Hủy đơn là nút nguy hiểm; Giao hàng thất bại là nút cảnh báo; bước đi tiếp là nút chính', () => {
+  it('Hủy đơn là nút nguy hiểm; bước đi tiếp là nút chính', () => {
     expect(nutChuyen(2, 1, TT.DA_HUY)).toMatchObject({ text: 'Hủy đơn', kieu: 'nguyhiem' })
-    expect(nutChuyen(2, 4, TT.GIAO_THAT_BAI)).toMatchObject({ text: 'Giao hàng thất bại', kieu: 'canhbao' })
     expect(nutChuyen(2, 1, TT.DA_XAC_NHAN)).toMatchObject({ text: 'Xác nhận đơn', kieu: 'chinh' })
     expect(nutChuyen(2, 2, TT.CHO_LAY_HANG).text).toBe('Chuẩn bị hàng')
     expect(nutChuyen(2, 3, TT.DANG_GIAO).text).toBe('Giao cho vận chuyển')

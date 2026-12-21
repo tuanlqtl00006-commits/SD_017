@@ -1,6 +1,7 @@
 package com.footstyle.demo.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -291,6 +292,15 @@ class HoaDonDoiTrangThaiTest {
     void tuNgaySauDenNgay_baoLoi400() {
         LocalDate homNay = LocalDate.of(2026, 10, 13);
         assertTrue(loi(() -> service.demTheoTrangThai(null, homNay, homNay.minusDays(1), null)).getMessage().contains("Từ ngày"));
+    }
+
+    @Test
+    void chiGuiMailTrangThaiOCacMocChinh() {
+        assertTrue(HoaDonService.nenGuiMailTrangThai(HoaDon.DA_XAC_NHAN));
+        assertTrue(HoaDonService.nenGuiMailTrangThai(HoaDon.DANG_GIAO));
+        assertTrue(HoaDonService.nenGuiMailTrangThai(HoaDon.HOAN_THANH));
+        assertFalse(HoaDonService.nenGuiMailTrangThai(HoaDon.CHO_LAY_HANG));
+        assertFalse(HoaDonService.nenGuiMailTrangThai(HoaDon.DA_GIAO));
     }
 
     private static ApiException loi(Runnable r) {

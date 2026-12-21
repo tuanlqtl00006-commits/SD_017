@@ -583,7 +583,7 @@ public class MailService {
         String phong = "font-family:Arial,Helvetica,sans-serif;";
         StringBuilder h = new StringBuilder(6500);
         moKhungHtml(h, tieuDe,
-                "Đơn hàng " + ma + " đã được ghi nhận — Tổng thanh toán: " + thanhTienChu,
+                "Đã tiếp nhận — Tổng thanh toán " + thanhTienChu,
                 "#16a34a", logoGan != null, "ĐẶT HÀNG THÀNH CÔNG", "Cảm ơn bạn đã đặt hàng!");
 
         // Lời chào + giới thiệu
@@ -743,7 +743,7 @@ public class MailService {
         String phong = "font-family:Arial,Helvetica,sans-serif;";
         StringBuilder h = new StringBuilder(7000);
         moKhungHtml(h, tieuDe,
-                "Đơn hàng " + ma + " chưa hoàn tất thanh toán — Tổng thanh toán: " + thanhTienChu,
+                "Chưa hoàn tất thanh toán — " + thanhTienChu,
                 "#d97706", logoGan != null, "ĐƠN HÀNG CHƯA THANH TOÁN", "Vui lòng hoàn tất thanh toán!");
 
         // Lời chào + giới thiệu
@@ -870,7 +870,7 @@ public class MailService {
         final byte[] logoGan = logo;
         String phong = "font-family:Arial,Helvetica,sans-serif;";
         StringBuilder h = new StringBuilder(4000);
-        moKhungHtml(h, tieuDe, "Đơn hàng " + ma + " tại " + tenCuaHang + " đã bị hủy", "#dc2626", logoGan != null, "ĐƠN HÀNG ĐÃ HỦY", "Thông báo hủy đơn hàng");
+        moKhungHtml(h, tieuDe, "Đã hủy đơn — " + ly, "#dc2626", logoGan != null, "ĐƠN HÀNG ĐÃ HỦY", "Thông báo hủy đơn hàng");
         h.append("<tr><td style=\"padding:16px 28px 8px 28px;").append(phong).append("font-size:15px;line-height:24px;color:#374151;\">")
                 .append("Xin chào <strong>").append(esc(ten)).append("</strong>,<br>")
                 .append("Rất tiếc, đơn hàng <strong>").append(esc(ma)).append("</strong> của bạn tại <strong>")
@@ -913,7 +913,7 @@ public class MailService {
         final byte[] logoGan = logo;
         String phong = "font-family:Arial,Helvetica,sans-serif;";
         StringBuilder h = new StringBuilder(4000);
-        moKhungHtml(h, tieuDe, "Sản phẩm trong đơn " + ma + " tạm hết hàng — đơn vẫn được giữ", "#d97706", logoGan != null, "SẢN PHẨM TẠM HẾT HÀNG", "Thông báo từ bộ phận chăm sóc khách hàng");
+        moKhungHtml(h, tieuDe, "Sản phẩm tạm hết hàng — đơn vẫn được giữ", "#d97706", logoGan != null, "SẢN PHẨM TẠM HẾT HÀNG", "Thông báo từ bộ phận chăm sóc khách hàng");
         h.append("<tr><td style=\"padding:16px 28px 8px 28px;").append(phong).append("font-size:15px;line-height:24px;color:#374151;\">")
                 .append("Xin chào <strong>").append(esc(ten)).append("</strong>,<br>")
                 .append("Một số sản phẩm trong đơn hàng <strong>").append(esc(ma)).append("</strong> hiện không còn đủ trong kho:</td></tr>\n");
@@ -951,7 +951,7 @@ public class MailService {
         final byte[] logoGan = logo;
         String phong = "font-family:Arial,Helvetica,sans-serif;";
         StringBuilder h = new StringBuilder(4000);
-        moKhungHtml(h, tieuDe, "Đơn hàng " + ma + ": đã hoàn " + soTien, "#16a34a", logoGan != null, "ĐÃ HOÀN TIỀN", "Xác nhận hoàn tiền");
+        moKhungHtml(h, tieuDe, "Đã hoàn " + soTien, "#16a34a", logoGan != null, "ĐÃ HOÀN TIỀN", "Xác nhận hoàn tiền");
         h.append("<tr><td style=\"padding:16px 28px 8px 28px;").append(phong).append("font-size:15px;line-height:24px;color:#374151;\">")
                 .append("Xin chào <strong>").append(esc(ten)).append("</strong>,<br>")
                 .append(esc(tenCuaHang)).append(" đã chuyển trả <strong>").append(esc(soTien)).append("</strong> cho đơn hàng <strong>")
@@ -1000,7 +1000,7 @@ public class MailService {
         String phong = "font-family:Arial,Helvetica,sans-serif;";
         StringBuilder h = new StringBuilder(5000);
         moKhungHtml(h, tieuDe,
-                "Đơn hàng " + ma + " đã hủy — Số tiền hoàn: " + tienHoan,
+                "Đã hủy đơn — Hoàn tiền " + tienHoan,
                 "#ea580c", logoGan != null, "XÁC NHẬN HOÀN TIỀN", "Thông báo hủy đơn & hoàn tiền");
 
         // Lời chào
@@ -1113,7 +1113,7 @@ public class MailService {
         final byte[] logoGan = logo;
         String phong = "font-family:Arial,Helvetica,sans-serif;";
         StringBuilder h = new StringBuilder(5000);
-        moKhungHtml(h, tieuDe, "Đơn hàng " + ma + ": " + nd.tieuDe(), nd.mau(), logoGan != null, nd.nhan(), nd.tieuDe());
+        moKhungHtml(h, tieuDe, nd.tieuDe() + (thanhTienChu != null ? " — " + thanhTienChu : ""), nd.mau(), logoGan != null, nd.nhan(), nd.tieuDe());
         h.append("<tr><td style=\"padding:16px 28px 8px 28px;").append(phong).append("font-size:15px;line-height:24px;color:#374151;\">")
                 .append("Xin chào <strong>").append(esc(ten)).append("</strong>,<br>").append(esc(nd.loiNhan())).append("</td></tr>\n");
         thanhTienDo(h, trangThai, nd.mau());
@@ -1201,6 +1201,9 @@ public class MailService {
                 .append("font-size:14px;font-weight:bold;color:").append(mau).append(";\">").append(esc(giaTri)).append("</td></tr>\n");
     }
 
+    /** Đệm ký tự ẩn sau dòng xem trước để Gmail không nối tiếp chữ badge / tiêu đề / thân thư vào dòng tóm tắt hộp thư. */
+    private static final String DEM_XEM_TRUOC = "&nbsp;&#847;&zwnj;".repeat(45);
+
     /** Dựng phần mở đầu chuẩn cho thư HTML (dải màu nhấn, logo cửa hàng, nhãn trạng thái, tiêu đề lớn). */
     private void moKhungHtml(StringBuilder h, String tieuDeTrang, String xemTruoc, String mauNhan,
                              boolean coLogo, String nhanTrangThai, String tieuDeLon) {
@@ -1211,14 +1214,14 @@ public class MailService {
                 .append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
                 .append("<title>").append(esc(tieuDeTrang)).append("</title>\n</head>\n")
                 .append("<body style=\"margin:0;padding:0;background-color:#f3f4f6;\">\n")
-                .append("<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;color:#f3f4f6;font-size:1px;line-height:1px;\">")
-                .append(esc(xemTruoc)).append("</div>\n")
+                .append("<div style=\"display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;color:transparent;font-size:1px;line-height:1px;mso-hide:all;\">")
+                .append(esc(xemTruoc)).append(DEM_XEM_TRUOC).append("</div>\n")
                 .append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background-color:#f3f4f6;\">\n")
-                .append("<tr><td align=\"center\" style=\"padding:28px 12px;\">\n")
+                .append("<tr><td align=\"center\" style=\"padding:20px 12px;\">\n")
                 .append("<table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;max-width:600px;background-color:#ffffff;border-radius:14px;border:1px solid #e5e7eb;\">\n")
                 .append("<tr><td style=\"background-color:").append(mauNhan)
                 .append(";height:6px;font-size:0;line-height:0;border-radius:14px 14px 0 0;\">&nbsp;</td></tr>\n")
-                .append("<tr><td align=\"center\" style=\"padding:24px 28px 6px 28px;\">");
+                .append("<tr><td align=\"center\" style=\"padding:18px 24px 4px 24px;\">");
         if (coLogo) {
             h.append("<img src=\"cid:").append(PhieuMailNoiDung.CID_LOGO).append("\" alt=\"").append(ten2)
                     .append("\" width=\"145\" style=\"display:block;margin:0 auto;border:0;outline:none;width:145px;max-width:100%;height:auto;\">");
@@ -1238,7 +1241,7 @@ public class MailService {
     /** Dựng phần chân thư và đóng bảng HTML. */
     private void dongKhungHtml(StringBuilder h) {
         String phong = "font-family:Arial,Helvetica,sans-serif;";
-        h.append("<tr><td align=\"center\" style=\"padding:20px 28px 28px 28px;border-top:1px solid #f3f4f6;margin-top:12px;").append(phong)
+        h.append("<tr><td align=\"center\" style=\"padding:16px 24px 20px 24px;border-top:1px solid #f3f4f6;margin-top:12px;").append(phong)
                 .append("font-size:13px;line-height:20px;color:#6b7280;\">")
                 .append("Cảm ơn bạn đã tin tưởng và đồng hành cùng <strong>").append(esc(tenCuaHang)).append("</strong>.<br>")
                 .append("Đây là thư tự động, vui lòng không trả lời thư này.</td></tr>\n")

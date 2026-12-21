@@ -647,4 +647,25 @@ class MailServiceTest {
         assertTrue(html.contains("Quay lại màn hình thanh toán"));
         assertTrue(html.contains("3.800.000 ₫"));
     }
+
+    @Test
+    void xemTruocMailDon_gonVaCoDemNganGmailNoiThanThu() throws Exception {
+        GhiThu sender = new GhiThu();
+        MailService s = dich(new NoiCap(sender));
+        s.guiXacNhanDatHang("Minh", "minh@gmail.com", "HD1090", List.of("Vợt x1 - 1.846.000 ₫"),
+                "1.846.000 ₫", "Hà Nội", "COD", null);
+        s.guiCapNhatTrangThai("Minh", "minh@gmail.com", "HD1093", HoaDon.HOAN_THANH, null, "1.846.000 ₫", "Hà Nội");
+        doiDuThu(sender, 2);
+        List<String> htmls = new java.util.ArrayList<>();
+        for (MimeMessage g : sender.daGui) {
+            htmls.add((String) phanLoai(cacPhanLa(docLai(g)), "text/html").getContent());
+        }
+        String htmlDat = htmls.stream().filter(x -> x.contains("HD1090")).findFirst().orElseThrow();
+        String htmlXong = htmls.stream().filter(x -> x.contains("HD1093")).findFirst().orElseThrow();
+        assertTrue(htmlDat.contains("Đã tiếp nhận — Tổng thanh toán 1.846.000 ₫"));
+        assertTrue(htmlDat.contains("&#847;&zwnj;"));
+        assertTrue(htmlXong.contains("Đơn hàng đã hoàn thành — 1.846.000 ₫"));
+        assertTrue(htmlXong.contains("&#847;&zwnj;"));
+        assertFalse(htmlXong.contains("Đơn hàng HD1093: Đơn hàng đã hoàn thành"));
+    }
 }

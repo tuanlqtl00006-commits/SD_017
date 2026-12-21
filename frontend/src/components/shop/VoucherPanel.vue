@@ -54,13 +54,14 @@ const maSapXep = computed(() =>
 // Khách chọn phiếu từ danh sách (góp ý 22/11: không bắt gõ / tìm mã), mã giảm nhiều nhất xếp đầu
 const maLoc = maSapXep
 const maTotNhat = computed(() => phieuTotNhat(danhSachMa.value))
-// Nút nhỏ góc trên "Áp / Đổi phiếu tốt nhất" (góp ý 22/11): chỉ hiện khi mã tốt nhất CHƯA được áp dụng.
-// Không tự áp phiếu nào: khách tự bấm nút hoặc chọn trong danh sách (mã giảm nhiều nhất xếp đầu).
-const goiY = computed(() =>
-  maTotNhat.value && (cartStore.loiPhieu || cartStore.appliedVoucher?.ma !== maTotNhat.value.ma)
-    ? maTotNhat.value
-    : null,
-)
+// Nút nhỏ góc trên "Áp / Đổi phiếu tốt nhất": chỉ hiện khi có phiếu tốt hơn phiếu đang áp (hoặc chưa áp phiếu nào).
+const goiY = computed(() => {
+  const tot = maTotNhat.value
+  if (!tot) return null
+  if (!cartStore.appliedVoucher) return tot
+  if (tot.ma === cartStore.appliedVoucher.ma) return null
+  return Number(tot.soTienGiam) > Number(cartStore.discountAmount || 0) ? tot : null
+})
 
 async function apDung(maNhap) {
   loi.value = ''
@@ -140,12 +141,12 @@ watch(() => cartStore.subTotal, taiDanhSachMa)
         data-testid="vp-ap-phieu-tot"
         @click="apDung(goiY.ma)"
       >
-        {{ cartStore.appliedVoucher && !cartStore.loiPhieu ? 'Đổi phiếu tốt nhất' : 'Áp phiếu tốt nhất' }}
+        {{ cartStore.appliedVoucher ? 'Đổi phiếu tốt nhất' : 'Áp phiếu tốt nhất' }}
       </button>
     </div>
 
-    <!-- Mã đang áp dụng: chỉ hiện khi mã hợp lệ (bỏ khung "Đang giữ mã" khi phiếu hết điều kiện / ngừng hoạt động) -->
-    <div v-if="cartStore.appliedVoucher && !cartStore.loiPhieu" class="vp-applied" data-testid="vp-dang-ap">
+    <!-- Mã đang áp dụng: giữ nguyên khi đổi SP / sửa phiếu; chỉ kiểm tra khi bấm Đặt hàng (giống tại quầy) -->
+    <div v-if="cartStore.appliedVoucher" class="vp-applied" data-testid="vp-dang-ap">
       <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
       <span class="vp-applied-text">
         Đang áp dụng mã <strong>{{ cartStore.appliedVoucher.ma }}</strong>
@@ -169,7 +170,7 @@ watch(() => cartStore.subTotal, taiDanhSachMa)
       >
         <span v-if="dangKiemTra" class="spinner-border spinner-border-sm"></span>
         <span class="vp-chon-chu">
-          <template v-if="cartStore.appliedVoucher && !cartStore.loiPhieu">Đổi phiếu giảm giá</template>
+          <template v-if="cartStore.appliedVoucher">Đổi phiếu giảm giá</template>
           <template v-else-if="maHopLe.length">Chọn phiếu giảm giá · {{ maHopLe.length }} mã</template>
           <template v-else>Chưa có phiếu dùng được cho đơn này</template>
         </span>

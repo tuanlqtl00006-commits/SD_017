@@ -45,8 +45,8 @@ describe('Ô mã giảm giá hiện mã đang áp', () => {
   })
 })
 
-describe('Ô mã giảm giá: phiếu hết điều kiện', () => {
-  it('máy chủ báo phiếu không dùng được: không hiện khung "Đang giữ mã" và không trừ tiền', async () => {
+describe('Ô mã giảm giá: đồng bộ giống tại quầy', () => {
+  it('máy chủ báo phiếu không dùng được: vẫn giữ nguyên khung đang áp, không hiện lỗi đỏ; lỗi máy chủ chỉ dùng khi bấm Đặt hàng', async () => {
     const cart = useCartStore()
     cart.items.push({ bienTheId: 1, sanPhamTen: 'Vợt', giaBan: 1_000_000, giaGoc: 1_000_000, soLuong: 1, soLuongTon: 5 })
     cart.setVoucher({ ma: 'VCH20', ten: 'Giảm 20%', loaiGiam: 1, giaTriGiam: 20, giamToiDa: 1_500_000, donToiThieu: 2_000_000 })
@@ -54,9 +54,36 @@ describe('Ô mã giảm giá: phiếu hết điều kiện', () => {
     await cart.taiBaoGia()
     const w = mount(VoucherPanel, { attachTo: document.body })
     await flushPromises()
-    expect(cart.loiPhieu).toContain('đơn tối thiểu')
-    expect(w.find('[data-testid="vp-dang-ap"]').exists()).toBe(false)
+    expect(cart.loiPhieu).toBe('')
+    expect(cart.loiPhieuMayChu).toContain('đơn tối thiểu')
+    expect(w.find('[data-testid="vp-dang-ap"]').text()).toContain('Đang áp dụng mã VCH20')
     expect(cart.discountAmount).toBe(0)
+    w.unmount()
+  })
+
+  it('chưa có phiếu: không tự áp; khách bấm "Áp phiếu tốt nhất" mới áp', async () => {
+    const cart = useCartStore()
+    cart.items.push({ bienTheId: 1, sanPhamTen: 'Vợt', giaBan: 1_000_000, giaGoc: 1_000_000, soLuong: 1, soLuongTon: 5 })
+    mockApi.get = vi.fn(async (url) => {
+      if (url === '/cua-hang/phieu-giam-gia') {
+        return { data: [
+          { maPhieu: 'VCH50', tenPhieu: 'Giảm 50k', hinhThucGiam: 2, giaTriGiam: 50_000, donToiThieu: 0, duDieuKien: true },
+          { maPhieu: 'VCH100', tenPhieu: 'Giảm 100k', hinhThucGiam: 2, giaTriGiam: 100_000, donToiThieu: 0, duDieuKien: true },
+        ] }
+      }
+      return { data: [] }
+    })
+    const w = mount(VoucherPanel, { attachTo: document.body })
+    await flushPromises()
+    expect(cart.appliedVoucher).toBeNull()
+    expect(w.find('[data-testid="vp-dang-ap"]').exists()).toBe(false)
+    const nutTot = w.find('[data-testid="vp-ap-phieu-tot"]')
+    expect(nutTot.exists()).toBe(true)
+    expect(nutTot.text()).toContain('Áp phiếu tốt nhất')
+    await nutTot.trigger('click')
+    await flushPromises()
+    expect(cart.appliedVoucher?.ma).toBe('VCH100')
+    expect(w.find('[data-testid="vp-dang-ap"]').text()).toContain('Đang áp dụng mã VCH100')
     w.unmount()
   })
 })

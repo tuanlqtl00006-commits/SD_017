@@ -467,7 +467,8 @@ describe('Bán tại quầy (hóa đơn chờ lưu ở CSDL)', () => {
     await flushPromises()
     expect(w.text()).not.toContain('Giá mới')
     expect(w.find('.bh-nut-tt').text()).toContain('3.861.000') // dòng cũ giữ giá cũ
-    expect(w.find('[data-testid="bh-cap-nhat-gia"]').exists()).toBe(true) // có nút chủ động áp giá mới nếu muốn
+    expect(w.text()).not.toContain('Cập nhật giá')
+    expect(w.find('[data-testid="bh-gia-doi-banner"]').exists()).toBe(false)
     expect(w.find('[data-testid="bh-dong-giam"]').exists()).toBe(true) // dòng cũ giữ hiển thị giảm giá cũ
     expect(w.find('.bh-gio').text()).toContain('Kho còn') // một dòng thì vẫn hiện tồn kho
 
@@ -517,19 +518,25 @@ describe('Bán tại quầy (hóa đơn chờ lưu ở CSDL)', () => {
     expect(giaTrongBang()).toBe('4.290.000 ₫') // OK xong mới hiện giá mới
   })
 
-  it('bảng Chọn sản phẩm: sản phẩm CHƯA có trong giỏ cập nhật ngay giá mới và áp dụng đúng vào hóa đơn', async () => {
+  it('bảng Chọn sản phẩm: sản phẩm CHƯA có trong giỏ cũng không nhảy giá; bấm Thêm thì hỏi, OK mới thêm và hiện giá mới', async () => {
     const { may } = await moBanHang()
     const giaTrongBang = () => body().find('[data-testid="bh-gia-chon"]').text()
     expect(giaTrongBang()).toBe('3.861.000 ₫')
-    may.gia = 4290000 // sửa giá sản phẩm khi giỏ còn trống
+    may.gia = 4290000 // đổi giá / đợt khi giỏ còn trống
     nhanTin({ chuDe: ['san-pham'], nguon: 'may-khac' })
     await new Promise((r) => setTimeout(r, 350))
     await flushPromises()
-    expect(giaTrongBang()).toBe('4.290.000 ₫') // cập nhật ngay giá mới
+    expect(giaTrongBang()).toBe('3.861.000 ₫') // chưa nhảy giá
     await nutThem().trigger('click')
+    await flushPromises()
+    const hop = body().find('.modal-dialog, [role="dialog"]')
+    expect(body().text()).toContain('đã đổi giá: 3.861.000 ₫ → 4.290.000 ₫')
+    expect(may.ds.length ? may.ds[0].dong.length : 0).toBe(0) // chưa thêm khi chưa bấm OK
+    await body().findAll('button').filter((b) => b.text().trim() === 'OK').at(-1).trigger('click')
     await flushPromises()
     expect(may.ds[0].dong.map((d) => d.donGia)).toEqual([4290000])
     expect(giaTrongBang()).toBe('4.290.000 ₫')
+    expect(hop).toBeTruthy()
   })
 
   it('giá đổi khi đang lên đơn: dòng cũ ẩn nút +, chữ đỏ giá cũ → giá mới (góp ý 21/11); gõ tăng số lượng thì popup, OK thì phần thêm thành dòng mới giá mới', async () => {
@@ -981,7 +988,7 @@ describe('Bán tại quầy (hóa đơn chờ lưu ở CSDL)', () => {
     expect(ghiChu).toContain('Mua thêm 1.139.000 ₫ (thêm 1 sản phẩm Yonex Astrox 99 Pro là đủ) để dùng phiếu VIP10 (giảm 500.000 ₫)')
   })
 
-  it('phiếu: có phiếu mới giảm nhiều hơn thì tự động áp dụng phiếu tốt nhất cho đơn hàng', async () => {
+  it('phiếu: có phiếu mới giảm nhiều hơn thì không tự đổi, bỏ nhãn Tốt nhất, hiện nút nhỏ "Đổi phiếu tốt nhất"; bấm thì đổi', async () => {
     let ds = [{ id: 1, ma: 'GIAM50K', ten: 'Giảm 50k', loaiGiam: 'SO_TIEN', giaTri: 50000, apDungDuoc: true, soTienGiam: 50000 }]
     const { w } = await moBanHang({ phieus: () => ds })
     await nutThem().trigger('click')
@@ -991,10 +998,19 @@ describe('Bán tại quầy (hóa đơn chờ lưu ở CSDL)', () => {
     const nutDoi = () => w.find('[data-testid="bh-doi-phieu-tot"]')
     expect(apDung().text()).toContain('Tốt nhất')
     expect(nutDoi().exists()).toBe(false)
-    // Quản lý vừa tạo phiếu giảm 200k (máy chủ xếp lên đầu); giỏ đổi nên tải lại phiếu -> tự động áp GIAM200K
+    // Quản lý vừa tạo phiếu giảm 200k (máy chủ xếp lên đầu); giỏ đổi nên tải lại phiếu
     ds = [{ id: 2, ma: 'GIAM200K', ten: 'Giảm 200k', loaiGiam: 'SO_TIEN', giaTri: 200000, apDungDuoc: true, soTienGiam: 200000 }, ...ds]
     await nutThem().trigger('click')
     await new Promise((r) => setTimeout(r, 350))
+    await flushPromises()
+    expect(apDung().text()).toContain('Đang áp dụng phiếu GIAM50K')
+    expect(apDung().text()).not.toContain('Tốt nhất')
+    // Nút nhỏ ở mép khung: chỉ icon, rê chuột / đọc màn hình mới thấy chữ
+    expect(nutDoi().text()).toBe('')
+    expect(nutDoi().find('.bi-stars').exists()).toBe(true)
+    expect(nutDoi().attributes('title')).toBe('Đổi phiếu tốt nhất: GIAM200K (giảm 200.000 ₫)')
+    expect(nutDoi().attributes('aria-label')).toBe('Đổi phiếu tốt nhất GIAM200K')
+    await nutDoi().trigger('click')
     await flushPromises()
     expect(apDung().text()).toContain('Đang áp dụng phiếu GIAM200K (giảm 200.000')
     expect(apDung().text()).toContain('Tốt nhất')
@@ -1064,7 +1080,7 @@ describe('Bán tại quầy (hóa đơn chờ lưu ở CSDL)', () => {
     expect(may.thanhToan).toEqual(expect.objectContaining({ maPhieu: 'GIAM50K', soTienGiam: 50000 }))
   })
 
-  it('có phiếu tốt hơn khi đang lên đơn thì tự động áp phiếu tốt nhất và thanh toán bằng phiếu mới', async () => {
+  it('góp ý 21/11: có phiếu tốt hơn khi đang lên đơn thì KHÔNG tự đổi, đơn giữ phiếu cũ; bấm Thanh toán mới hỏi, chọn Áp dụng thì đổi', async () => {
     vi.spyOn(window, 'open').mockReturnValue(null)
     let ds = [{ ma: 'GIAM50K', loaiGiam: 'SO_TIEN', giaTri: 50000, apDungDuoc: true, soTienGiam: 50000 }]
     const { w, may } = await moBanHang({ phieus: () => ds })
@@ -1073,18 +1089,22 @@ describe('Bán tại quầy (hóa đơn chờ lưu ở CSDL)', () => {
     await flushPromises()
     expect(w.text()).toContain('GIAM50K')
     ds = [{ ma: 'GIAM90K', loaiGiam: 'SO_TIEN', giaTri: 90000, apDungDuoc: true, soTienGiam: 90000 }, ...ds]
-    await nutThem(w).trigger('click') // giỏ đổi -> tải lại danh sách phiếu (đã có GIAM90K) -> tự động áp GIAM90K
+    await nutThem(w).trigger('click') // giỏ đổi -> tải lại danh sách phiếu (đã có GIAM90K)
     await new Promise((r) => setTimeout(r, 350))
     await flushPromises()
-    expect(w.get('[data-testid="bh-phieu-ap-dung"]').text()).toContain('Đang áp dụng phiếu GIAM90K')
+    expect(w.text()).toContain('GIAM50K')
+    expect(w.text()).not.toContain('GIAM90K')
     await w.find('.bh-nut-tt').trigger('click')
+    await flushPromises()
+    expect(hopPhieu().text()).toContain('Vừa có phiếu GIAM90K')
+    await nutTrongHopPhieu('Áp dụng GIAM90K').trigger('click')
     await flushPromises()
     await nutXacNhan().trigger('click')
     await flushPromises()
     expect(may.thanhToan).toEqual(expect.objectContaining({ maPhieu: 'GIAM90K', soTienGiam: 90000 }))
   })
 
-  it('phiếu đang áp ngừng hoạt động: tải lại danh sách thì tự động đổi sang phiếu tốt nhất còn hiệu lực', async () => {
+  it('phiếu đang áp ngừng hoạt động khi đổi sản phẩm: GIỮ NGUYÊN hiển thị phiếu cũ; bấm Thanh toán mới hiện popup confirm Áp dụng / Hủy', async () => {
     vi.spyOn(window, 'open').mockReturnValue(null)
     let ds = [{ ma: 'GIAM50K', loaiGiam: 'SO_TIEN', giaTri: 50000, apDungDuoc: true, soTienGiam: 50000 }]
     const { w, may } = await moBanHang({ phieus: () => ds })
@@ -1098,17 +1118,38 @@ describe('Bán tại quầy (hóa đơn chờ lưu ở CSDL)', () => {
     await nutThem(w).trigger('click')
     await new Promise((r) => setTimeout(r, 350))
     await flushPromises()
-    // Tự động chuyển sang phiếu GIAM30K còn hiệu lực
-    expect(w.find('[data-testid="bh-phieu-ap-dung"]').text()).toContain('Đang áp dụng phiếu GIAM30K')
-    expect(w.get('.bh-tong [data-dong="phieu"] dd').text()).toBe('-30.000 ₫')
+    // Đổi sản phẩm: giữ nguyên GIAM50K, không gỡ, không hiện "Đang giữ phiếu", không hiện lỗi đỏ
+    expect(w.find('[data-testid="bh-phieu-ap-dung"]').text()).toContain('Đang áp dụng phiếu GIAM50K')
+    expect(w.find('[data-testid="bh-phieu-ap-dung"]').text()).not.toContain('Đang giữ phiếu')
+    expect(w.get('.bh-tong [data-dong="phieu"] dd').text()).toBe('-50.000 ₫')
+    expect(w.text()).not.toContain('chưa trừ tiền')
+    // Bấm Thanh toán mới hiện popup confirm
     await w.find('.bh-nut-tt').trigger('click')
     await flushPromises()
+    expect(hopPhieu().text()).toContain('Phiếu GIAM50K không còn dùng được')
+    expect(hopPhieu().text()).toContain('GIAM30K')
+    expect(hopPhieu().findAll('button').map((b) => b.text())).toEqual(['Áp dụng', 'Hủy'])
+    await nutTrongHopPhieu('Hủy').trigger('click')
+    await flushPromises()
+    // Hủy: đóng popup, chưa thanh toán và GIỮ NGUYÊN hoàn toàn GIAM50K
+    expect(hopPhieu().exists()).toBe(false)
+    expect(may.thanhToan).toBeFalsy()
+    expect(w.find('[data-testid="bh-phieu-ap-dung"]').text()).toContain('Đang áp dụng phiếu GIAM50K')
+    expect(w.get('.bh-tong [data-dong="phieu"] dd').text()).toBe('-50.000 ₫')
+    // Bấm Thanh toán lại -> popup hiện lại -> bấm Áp dụng mới chuyển sang GIAM30K và thanh toán
+    await w.find('.bh-nut-tt').trigger('click')
+    await flushPromises()
+    expect(hopPhieu().text()).toContain('Phiếu GIAM50K không còn dùng được')
+    expect(hopPhieu().text()).toContain('GIAM30K')
+    await nutTrongHopPhieu('Áp dụng').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="bh-phieu-ap-dung"]').text()).toContain('Đang áp dụng phiếu GIAM30K')
     await nutXacNhan().trigger('click')
     await flushPromises()
     expect(may.thanhToan).toEqual(expect.objectContaining({ maPhieu: 'GIAM30K', soTienGiam: 30000 }))
   })
 
-  it('hiện đủ thông tin phiếu; đơn không còn đủ điều kiện và không có phiếu khác thì gỡ phiếu, tổng không về 0 đ', async () => {
+  it('hiện đủ thông tin phiếu; đổi sản phẩm làm đơn không đủ điều kiện vẫn giữ nguyên phiếu cũ, bấm Thanh toán mới báo confirm', async () => {
     const PT = { ma: 'VCHDYJ3K7', loaiGiam: 'PHAN_TRAM', giaTri: 20, giamToiDa: 1500000, donToiThieu: 2000000 }
     let ds = [{ ...PT, apDungDuoc: true, soTienGiam: 772200 }]
     const { w } = await moBanHang({ phieus: () => ds })
@@ -1117,15 +1158,56 @@ describe('Bán tại quầy (hóa đơn chờ lưu ở CSDL)', () => {
     await flushPromises()
     expect(w.get('[data-testid="bh-phieu-ap-dung"] [data-testid="bh-phieu-thong-tin"]').text()).toBe('Giảm 20% · Tối đa 1.500.000 ₫ · Đơn từ 2.000.000 ₫')
     expect(w.get('.bh-tong [data-dong="phieu"] dd').text()).toBe('-772.200 ₫')
-    // Đơn không còn đủ điều kiện và không có phiếu khác
+    // Đơn không còn đủ điều kiện (máy chủ báo lý do): trên màn bán hàng vẫn giữ nguyên VCHDYJ3K7
     ds = [{ ...PT, apDungDuoc: false, soTienGiam: 0, lyDo: 'Phiếu giảm giá yêu cầu đơn tối thiểu 2.000.000 ₫ (còn thiếu 634.190 ₫ để áp dụng phiếu).' }]
     await nutThem(w).trigger('click')
     await new Promise((r) => setTimeout(r, 350))
     await flushPromises()
+    expect(w.get('[data-testid="bh-phieu-ap-dung"]').text()).toContain('Đang áp dụng phiếu VCHDYJ3K7')
     expect(w.get('[data-testid="bh-phieu-ap-dung"]').text()).not.toContain('Đang giữ phiếu')
-    expect(w.get('[data-testid="bh-phieu-ap-dung"]').text()).toContain('Không có phiếu dùng được cho đơn này')
+    expect(w.text()).not.toContain('chưa trừ tiền')
+    // Bấm Thanh toán mới hiện popup confirm và gỡ phiếu khi bấm Áp dụng
+    await w.find('.bh-nut-tt').trigger('click')
+    await flushPromises()
+    expect(hopPhieu().text()).toContain('Phiếu VCHDYJ3K7 không còn dùng được')
+    expect(hopPhieu().text()).toContain('đơn tối thiểu 2.000.000 ₫')
+    await nutTrongHopPhieu('Áp dụng').trigger('click')
+    await flushPromises()
     expect(w.get('.bh-tong [data-dong="phieu"] dd').text()).toBe('Không dùng phiếu')
     expect(w.find('.bh-nut-tt').text()).not.toContain('Thanh toán 0 ₫')
+  })
+
+  it('tab khác tắt / sửa phiếu giảm giá: màn bán hàng KHÔNG tự đổi hay gỡ phiếu; bấm Thanh toán mới hiện popup xác nhận', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    let ds = [{ ma: 'GIAM50K', loaiGiam: 'SO_TIEN', giaTri: 50000, apDungDuoc: true, soTienGiam: 50000 }]
+    const { w, may } = await moBanHang({ phieus: () => ds })
+    await nutThem(w).trigger('click')
+    await new Promise((r) => setTimeout(r, 350))
+    await flushPromises()
+    expect(w.find('[data-testid="bh-phieu-ap-dung"]').text()).toContain('Đang áp dụng phiếu GIAM50K')
+
+    // Quản lý ở tab khác ngừng hoạt động GIAM50K và gửi tin phieu-giam-gia
+    ds = [
+      { ma: 'GIAM30K', loaiGiam: 'SO_TIEN', giaTri: 30000, apDungDuoc: true, soTienGiam: 30000 },
+      { ma: 'GIAM50K', loaiGiam: 'SO_TIEN', giaTri: 50000, apDungDuoc: false, soTienGiam: 0, lyDo: 'Phiếu đang ngừng hoạt động.' },
+    ]
+    nhanTin({ chuDe: ['phieu-giam-gia'], nguon: 'may-khac' })
+    await new Promise((r) => setTimeout(r, 350))
+    await flushPromises()
+    // Màn bán hàng giữ nguyên hiển thị GIAM50K, không tự đổi hay tự gỡ
+    expect(w.find('[data-testid="bh-phieu-ap-dung"]').text()).toContain('Đang áp dụng phiếu GIAM50K')
+    expect(w.find('.bh-tien-giam').text()).toContain('-50.000')
+
+    // Chỉ khi bấm Thanh toán mới kiểm tra lại và mở popup confirm
+    await w.find('.bh-nut-tt').trigger('click')
+    await flushPromises()
+    expect(hopPhieu().text()).toContain('Phiếu GIAM50K không còn dùng được')
+    expect(hopPhieu().text()).toContain('GIAM30K')
+    await nutTrongHopPhieu('Áp dụng').trigger('click')
+    await flushPromises()
+    await nutXacNhan().trigger('click')
+    await flushPromises()
+    expect(may.thanhToan).toEqual(expect.objectContaining({ maPhieu: 'GIAM30K', soTienGiam: 30000 }))
   })
 
   it('góp ý 23/11: phiếu đang áp ngừng hoạt động, bấm Áp dụng thì lấy phiếu thay thế và thanh toán tiếp', async () => {

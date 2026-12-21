@@ -24,15 +24,15 @@ export const daKetThuc = (d, bayGio = bayGioDayDu()) => viTriTheoMoc(d.ngayBatDa
 
 /**
  * Trạng thái hiển thị (theo thời gian + công tắc):
- *  - công tắc đang tắt (kể cả đợt đã quá giờ kết thúc) -> Ngừng hoạt động
- *  - công tắc bật, quá giờ kết thúc                    -> Đã kết thúc
- *  - chưa tới giờ bắt đầu                              -> Sắp diễn ra
- *  - đang trong khoảng ngày giờ                        -> Đang diễn ra
+ *  - quá giờ kết thúc (bất kể công tắc trước đó bật hay tắt) -> Đã kết thúc
+ *  - chưa quá giờ kết thúc, công tắc đang tắt                -> Ngừng hoạt động
+ *  - chưa tới giờ bắt đầu                                    -> Sắp diễn ra
+ *  - đang trong khoảng ngày giờ                              -> Đang diễn ra
  */
 export function tinhTrangThai(d, bayGio = bayGioDayDu()) {
-  if (!dangHoatDong(d)) return 'NGUNG_HOAT_DONG'
   const viTri = viTriTheoMoc(d.ngayBatDau, d.ngayKetThuc, bayGio)
   if (viTri === 'KET_THUC') return 'DA_KET_THUC'
+  if (!dangHoatDong(d)) return 'NGUNG_HOAT_DONG'
   if (viTri === 'SAP') return 'SAP_DIEN_RA'
   return 'DANG_DIEN_RA'
 }

@@ -23,7 +23,7 @@ const CHUYEN = {
   1: [NUT(2, 'Đã xác nhận'), HUY],
   2: [NUT(3, 'Chờ giao hàng'), HUY],
   3: [NUT(4, 'Đang giao hàng'), HUY],
-  4: [NUT(5, 'Đã giao hàng'), THAT_BAI],
+  4: [NUT(5, 'Đã giao hàng')],
   5: [NUT(6, 'Đã hoàn thành')],
   8: [NUT(4, 'Đang giao hàng'), HUY],
   6: [],
@@ -146,10 +146,19 @@ describe('Nút đổi trạng thái do backend quyết định', () => {
     expect(w.find('.hd-khoa').exists()).toBe(false)
   })
 
-  it('Đang giao hàng: có "Giao hàng thất bại" và "Xác nhận đã giao", KHÔNG có "Hủy đơn" (đã giao cho vận chuyển thì không hủy)', async () => {
+  it('Đang giao hàng: chỉ có "Xác nhận đã giao", KHÔNG có "Giao hàng thất bại" và KHÔNG có "Hủy đơn"', async () => {
     const w = await montar(donGiaoHang(4, [TAO, XAC_NHAN, CHO_GIAO, DANG_GIAO]))
-    expect(nutDoiTrangThai(w)).toEqual(['Giao hàng thất bại', 'Xác nhận đã giao'])
+    expect(nutDoiTrangThai(w)).toEqual(['Xác nhận đã giao'])
+    expect(w.text()).not.toContain('Giao hàng thất bại')
     expect(w.text()).not.toContain('Hủy đơn')
+  })
+
+  it('ẩn nút "Giao hàng thất bại" ngay cả khi dữ liệu API cũ có trả về trạng thái 8 trong chuyenDuoc', async () => {
+    const chiTiet = donGiaoHang(4, [TAO, XAC_NHAN, CHO_GIAO, DANG_GIAO], {
+      chuyenDuoc: [NUT(5, 'Đã giao hàng'), THAT_BAI],
+    })
+    const w = await montar(chiTiet)
+    expect(nutDoiTrangThai(w)).toEqual(['Xác nhận đã giao'])
   })
 
   it('Giao hàng thất bại: chỉ còn "Giao lại" và "Hủy đơn"', async () => {
@@ -236,40 +245,7 @@ describe('Hủy đơn / báo giao hàng thất bại / giao lại', () => {
     expect(toast.toasts.some((t) => t.type === 'success' && t.message === 'Đã hủy hóa đơn HD03')).toBe(true)
   })
 
-  it('Báo "Giao hàng thất bại" cũng bắt buộc lý do (tiêu đề, nhãn và nút riêng)', async () => {
-    const put = vi.fn()
-    const w = await montar(donGiaoHang(4, [TAO, XAC_NHAN, CHO_GIAO, DANG_GIAO]), put)
-    await bamNut(w, 'Giao hàng thất bại')
-    expect(hopThoai().querySelector('.ad-modal-title').textContent).toBe('Báo giao hàng thất bại')
-    expect(document.body.querySelector('label[for="hd-ghi-chu"]').textContent).toContain('Lý do giao hàng thất bại')
-    expect(hopThoai().textContent).toContain('thất bại')
-    expect(hopThoai().textContent).not.toContain('số lượng hàng của đơn sẽ được cộng lại')
-    await bamXacNhan('Ghi nhận thất bại')
-    expect(loiHopThoai()).toBe('Vui lòng nhập lý do giao hàng thất bại.')
-    expect(put).not.toHaveBeenCalled()
-  })
-
-  it('báo thất bại có lý do: gửi trạng thái 8, dòng thời gian hiện nhánh "Giao hàng thất bại" (màu cam, kèm lý do) và đổi nút', async () => {
-    const thatBai = donGiaoHang(8, [TAO, XAC_NHAN, CHO_GIAO, DANG_GIAO, THAT_BAI_LS])
-    const put = vi.fn(async () => ({ data: thatBai }))
-    const w = await montar(donGiaoHang(4, [TAO, XAC_NHAN, CHO_GIAO, DANG_GIAO]), put)
-    expect(cacBuoc(w)).toEqual([1, 2, 3, 4])
-    await bamNut(w, 'Giao hàng thất bại')
-    await nhapGhiChu('Khách không nghe máy 3 lần')
-    await bamXacNhan('Ghi nhận thất bại')
-    expect(put).toHaveBeenCalledWith('/hoa-don/1/trang-thai', { trangThaiMoi: 8, ghiChu: 'Khách không nghe máy 3 lần', nguoiThaoTac: 'Quản lý' })
-    expect(hopThoai()).toBeNull()
-    expect(cacBuoc(w)).toEqual([1, 2, 3, 4, 8])
-    expect(buoc(w, 8).classes()).toEqual(expect.arrayContaining(['is-fail', 'is-latest']))
-    expect(buoc(w, 8).text()).toContain('Khách không nghe máy 3 lần')
-    expect(buoc(w, 8).text()).toContain('09/10/2026')
-    expect(w.get('.hd-card-head .ad-pill').classes()).toContain('ad-pill-orange')
-    expect(w.get('.hd-card-head .ad-pill').text()).toBe('Giao hàng thất bại')
-    expect(nutDoiTrangThai(w)).toEqual(['Hủy đơn', 'Giao lại'])
-    expect(toast.toasts.some((t) => t.message.includes('đã ghi nhận giao hàng thất bại'))).toBe(true)
-  })
-
-  it('"Giao lại" không bắt buộc lý do; gửi trạng thái 4 và quay về "Đang giao hàng"', async () => {
+  it('"Giao lại" (đơn cũ từng thất bại) không bắt buộc lý do; gửi trạng thái 4 và quay về "Đang giao hàng"', async () => {
     const dangGiao = donGiaoHang(4, [TAO, XAC_NHAN, CHO_GIAO, DANG_GIAO, THAT_BAI_LS, GIAO_LAI])
     const put = vi.fn(async () => ({ data: dangGiao }))
     const w = await montar(donGiaoHang(8, [TAO, XAC_NHAN, CHO_GIAO, DANG_GIAO, THAT_BAI_LS]), put)
@@ -279,7 +255,7 @@ describe('Hủy đơn / báo giao hàng thất bại / giao lại', () => {
     await bamXacNhan('Xác nhận')
     expect(put).toHaveBeenCalledWith('/hoa-don/1/trang-thai', { trangThaiMoi: 4, ghiChu: '', nguoiThaoTac: 'Quản lý' })
     expect(hopThoai()).toBeNull()
-    expect(nutDoiTrangThai(w)).toEqual(['Giao hàng thất bại', 'Xác nhận đã giao'])
+    expect(nutDoiTrangThai(w)).toEqual(['Xác nhận đã giao'])
   })
 
   it('hủy sau khi giao thất bại cũng cần lý do, rồi khóa đơn', async () => {

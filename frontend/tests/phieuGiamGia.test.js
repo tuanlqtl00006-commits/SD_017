@@ -43,11 +43,11 @@ describe('Quy tắc công tắc theo khoảng ngày giờ (hàm thuần)', () =>
     expect(tinhTrangThai(cu, '2026-10-08')).toBe('SAP_DIEN_RA')
     expect(tinhTrangThai(cu, '2026-10-09')).toBe('DANG_HOAT_DONG')
   })
-  it('từ 16/10: công tắc bật = "Đã kết thúc", công tắc tắt = "Ngừng hoạt động"', () => {
+  it('từ 16/10 (đã quá giờ kết thúc): luôn là "Đã kết thúc" dù trước đó công tắc bật hay tắt', () => {
     expect(tinhTrangThai(phieu({ hoatDong: true }), '2026-10-16T00:00:00')).toBe('DA_KET_THUC')
     expect(tinhTrangThai(phieu({ hoatDong: true }), '2027-01-01T00:00:00')).toBe('DA_KET_THUC')
-    expect(tinhTrangThai(phieu({ hoatDong: false }), '2026-10-16T00:00:00')).toBe('NGUNG_HOAT_DONG')
-    expect(tinhTrangThai(phieu({ hoatDong: false }), '2027-01-01T00:00:00')).toBe('NGUNG_HOAT_DONG')
+    expect(tinhTrangThai(phieu({ hoatDong: false }), '2026-10-16T00:00:00')).toBe('DA_KET_THUC')
+    expect(tinhTrangThai(phieu({ hoatDong: false }), '2027-01-01T00:00:00')).toBe('DA_KET_THUC')
   })
   it('trước 16/10: sắp diễn ra / đang diễn ra / ngừng hoạt động', () => {
     expect(tinhTrangThai(phieu(), '2026-10-08T23:59:59')).toBe('SAP_DIEN_RA')
@@ -88,7 +88,7 @@ describe('Danh sách phiếu giảm giá: công tắc và trạng thái', () => 
     w.unmount()
   })
 
-  it('ngày 16/10 (đã kết thúc): công tắc TẮT và bị khóa ở cả hai dòng; nhãn giữ nguyên', async () => {
+  it('ngày 16/10 (đã kết thúc): công tắc TẮT và bị khóa ở cả hai dòng; cả hai đều hiện "Đã kết thúc"', async () => {
     const w = await montarDanhSach([2026, 10, 16])
     for (const ma of ['VCHBAT01', 'VCHTAT02']) {
       const sw = dong(w, ma).find('button[role="switch"]')
@@ -100,8 +100,8 @@ describe('Danh sách phiếu giảm giá: công tắc và trạng thái', () => 
     }
     expect(dong(w, 'VCHBAT01').text()).toContain('Đã kết thúc')
     expect(dong(w, 'VCHBAT01').text()).not.toContain('Đang diễn ra')
-    expect(dong(w, 'VCHTAT02').text()).toContain('Ngừng hoạt động')
-    expect(dong(w, 'VCHTAT02').text()).not.toContain('Đã kết thúc')
+    expect(dong(w, 'VCHTAT02').text()).toContain('Đã kết thúc')
+    expect(dong(w, 'VCHTAT02').text()).not.toContain('Ngừng hoạt động')
     w.unmount()
   })
 

@@ -20,17 +20,17 @@ export const TRANG_THAI = {
 
 /**
  * Trạng thái hiển thị được tính từ NGÀY GIỜ áp dụng và cờ hoatDong (công tắc bật/tắt):
- *  - công tắc đang tắt (kể cả phiếu đã quá giờ kết thúc) -> "Ngừng hoạt động"
- *  - công tắc bật, quá giờ kết thúc                       -> "Đã kết thúc"
- *  - chưa tới giờ bắt đầu                                 -> "Sắp diễn ra"
- *  - đang trong khoảng ngày giờ                           -> "Đang diễn ra"
+ *  - quá giờ kết thúc (bất kể công tắc trước đó bật hay tắt) -> "Đã kết thúc"
+ *  - chưa quá giờ kết thúc, công tắc đang tắt                -> "Ngừng hoạt động"
+ *  - chưa tới giờ bắt đầu                                    -> "Sắp diễn ra"
+ *  - đang trong khoảng ngày giờ                              -> "Đang diễn ra"
  * Thời điểm so sánh `bayGio` là 'yyyy-MM-ddTHH:mm:ss' (hoặc chỉ ngày: tính từ 00:00). Phiếu cũ lưu theo ngày vẫn chạy đúng
  * (bắt đầu 00:00, kết thúc hết ngày 23:59:59).
  */
 export function tinhTrangThai(p, bayGio = bayGioDayDu()) {
-  if (!p.hoatDong) return 'NGUNG_HOAT_DONG'
   const viTri = viTriTheoMoc(p.ngayBatDau, p.ngayKetThuc, bayGio)
   if (viTri === 'KET_THUC') return 'DA_KET_THUC'
+  if (!p.hoatDong) return 'NGUNG_HOAT_DONG'
   if (viTri === 'SAP') return 'SAP_DIEN_RA'
   return 'DANG_HOAT_DONG'
 }

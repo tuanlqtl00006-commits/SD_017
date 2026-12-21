@@ -233,9 +233,9 @@ async function kiemTraTruocKhiDat() {
       await cartStore.taiBaoGia()
       await guiDon()
     }
-    // 1. Phiếu ngừng hoạt động / hết hạn / hết lượt
-    if (cartStore.loiPhieu || !conDung || !conDung.dungDuoc) {
-      const lyDo = String(conDung?.lyDo || cartStore.loiPhieu || 'Phiếu đã hết hạn hoặc ngừng hoạt động.')
+    // 1. Phiếu ngừng hoạt động / hết hạn / hết lượt / không đủ điều kiện: giống tại quầy — Áp dụng mới đổi, Hủy giữ nguyên
+    if (cartStore.loiPhieuMayChu || !conDung || !conDung.dungDuoc) {
+      const lyDo = String(conDung?.lyDo || cartStore.loiPhieuMayChu || 'Phiếu đã hết hạn hoặc ngừng hoạt động.')
         .replace(/^Không áp dụng được mã [^:]*:\s*/, '')
       dong.push(`Phiếu ${dangDung.ma} không còn dùng được: ${lyDo}`)
       const coThay = tot && tot.ma !== dangDung.ma
@@ -244,7 +244,7 @@ async function kiemTraTruocKhiDat() {
         dong,
         nut: [
           { nhan: 'Áp dụng', chinh: true, lam: coThay ? apDungRoiDat(tot) : datKhongPhieu },
-          { nhan: 'Hủy', lam: boPhieu, oLaiTrang: true },
+          { nhan: 'Hủy', lam: () => {}, oLaiTrang: true },
         ],
       }
     }

@@ -112,8 +112,8 @@ describe('Kiểm tra lại phiếu / giá khi bấm Đặt hàng', () => {
     expect(lenhDat()[0][1].maPhieuGiamGia).toBe('VCH200')
   })
 
-  // Góp ý 23/11 (Task 2.1-2.3): chỉ 2 nút Áp dụng / Hủy như bên quầy
-  it('phiếu đang dùng hết hiệu lực, không có phiếu thay: "Hủy" gỡ phiếu, ở lại trang; "Áp dụng" đặt không dùng phiếu', async () => {
+  // Đồng bộ giống tại quầy: chỉ 2 nút Áp dụng / Hủy; Hủy giữ nguyên hoàn toàn, Áp dụng mới cập nhật và đặt
+  it('phiếu đang dùng hết hiệu lực, không có phiếu thay: "Hủy" giữ nguyên phiếu, ở lại trang; "Áp dụng" đặt không dùng phiếu', async () => {
     giaMayChu({ loiPhieu: (ma) => (ma === 'HETHAN' ? 'Phiếu đã hết hạn sử dụng.' : null) })
     const { w, cart } = await moTrang({ ma: 'HETHAN', ten: 'Phiếu cũ', loaiGiam: 2, giaTriGiam: 200000, donToiThieu: 0 })
     await bamDatHang(w)
@@ -124,10 +124,13 @@ describe('Kiểm tra lại phiếu / giá khi bấm Đặt hàng', () => {
     await flushPromises()
     expect(hop().exists()).toBe(false)
     expect(lenhDat()).toHaveLength(0)
-    expect(cart.appliedVoucher).toBeNull()
+    expect(cart.appliedVoucher?.ma).toBe('HETHAN')
     expect(w.findAll('button').find((b) => b.text().includes('Đặt hàng')).attributes('disabled')).toBeUndefined()
 
     await bamDatHang(w)
+    expect(hop().text()).toContain('Phiếu HETHAN không còn dùng được')
+    await nutTrongHop('Áp dụng').trigger('click')
+    await flushPromises()
     expect(lenhDat()).toHaveLength(1)
     expect(lenhDat()[0][1].maPhieuGiamGia).toBeNull()
   })
@@ -142,14 +145,14 @@ describe('Kiểm tra lại phiếu / giá khi bấm Đặt hàng', () => {
     expect(lenhDat()[0][1].maPhieuGiamGia).toBeNull()
   })
 
-  it('phiếu hết hiệu lực mà có phiếu khác: "Hủy" gỡ phiếu cũ, không đặt, không tự áp phiếu khác', async () => {
+  it('phiếu hết hiệu lực mà có phiếu khác: "Hủy" giữ nguyên phiếu cũ, không đặt, không tự áp phiếu khác', async () => {
     giaMayChu({ phieu: [PHIEU_200K], loiPhieu: (ma) => (ma === 'HETHAN' ? 'Phiếu đã hết hạn sử dụng.' : null) })
     const { w, cart } = await moTrang({ ma: 'HETHAN', ten: 'Phiếu cũ', loaiGiam: 2, giaTriGiam: 200000, donToiThieu: 0 })
     await bamDatHang(w)
     await nutTrongHop('Hủy').trigger('click')
     await flushPromises()
     expect(lenhDat()).toHaveLength(0)
-    expect(cart.appliedVoucher).toBeNull()
+    expect(cart.appliedVoucher?.ma).toBe('HETHAN')
   })
 
   it('phiếu hết hiệu lực mà có phiếu khác: "Áp dụng" lấy phiếu mới rồi đặt', async () => {

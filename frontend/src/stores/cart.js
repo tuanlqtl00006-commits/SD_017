@@ -83,6 +83,7 @@ function saveToStorage(items) {
 export const useCartStore = defineStore('cart', () => {
   const items = ref(loadFromStorage())
   const appliedVoucher = ref(null) // { ma, ten, loaiGiam, giaTriGiam, giamToiDa, donToiThieu }
+  const khongDungPhieu = ref(false) // true nếu khách chủ động bỏ phiếu (X): không tự áp lại phiếu nào
 
   /* ----- Số do máy chủ tính (review 05/11) -----
    * Giỏ lưu giá trên trình duyệt nên có thể đã cũ (đợt giảm giá hết hạn, giá đổi) và phiếu giảm giá đang tính ở cả 2 nơi.
@@ -136,11 +137,16 @@ export const useCartStore = defineStore('cart', () => {
         }
       }
       if (doiGia || doiTon) saveToStorage(items.value)
-      // Chốt mức giảm của phiếu lần đầu thấy với giỏ + phiếu + tiền hàng này. Báo giá sau cùng giỏ mà mức khác = phiếu vừa bị sửa:
-      // giữ số đã chốt trên trang, hỏi lại khách lúc đặt hàng (phieuDoiMuc). Giỏ / tiền hàng đổi thì chốt theo số mới.
+      // Chốt mức giảm của phiếu theo từng mã đã áp: giỏ đổi hay tab khác sửa/tắt phiếu thì giữ nguyên số đã thấy trên trang,
+      // chỉ khi bấm Đặt hàng mới kiểm tra lại và mở popup confirm (giống bán tại quầy).
       const khoaPhieu = JSON.stringify({ i: items.value.map((x) => [x.bienTheId, Number(x.soLuong) || 0]), v: data.maPhieu || '', t: Number(data.tongTien) || 0 })
-      if (data.maPhieu && !data.loiPhieu && phieuChot.value?.khoa !== khoaPhieu) {
-        phieuChot.value = { khoa: khoaPhieu, soTienGiam: Number(data.soTienGiam) || 0, chotPhieu: data.chotPhieu || null }
+      if (data.maPhieu && !data.loiPhieu) {
+        const giamMoi = Number(data.soTienGiam) || 0
+        if (!phieuChot.value || phieuChot.value.ma !== data.maPhieu) {
+          phieuChot.value = { ma: data.maPhieu, soTienGiam: giamMoi, chotPhieu: data.chotPhieu || null }
+        } else if (phieuChot.value.chotPhieu == null && phieuChot.value.soTienGiam === giamMoi) {
+          phieuChot.value = { ...phieuChot.value, chotPhieu: data.chotPhieu || null }
+        }
       }
       baoGia.value = { ...data, khoa, doiGia, khoaPhieu }
       return baoGia.value
@@ -165,13 +171,14 @@ export const useCartStore = defineStore('cart', () => {
     return tienGiamTheoDotCuaDong(items.value, { donGia: 'giaBan' })
   })
 
-  // Phiếu không dùng được (máy chủ báo lý do)
-  const loiPhieu = computed(() => baoGiaHopLe.value?.loiPhieu || '')
+  // Lỗi phiếu từ máy chủ: chỉ dùng khi bấm Đặt hàng để mở popup confirm (không hiện chữ đỏ hay ẩn phiếu khi đang chọn sản phẩm)
+  const loiPhieuMayChu = computed(() => baoGiaHopLe.value?.loiPhieu || '')
+  const loiPhieu = computed(() => '')
 
-  // Mức đã chốt còn đúng với báo giá hiện tại (cùng giỏ, cùng phiếu, cùng tiền hàng, phiếu còn dùng được)
+  // Mức đã chốt còn đúng với báo giá hiện tại (cùng mã phiếu, phiếu còn dùng được)
   const chotHopLe = computed(() => {
     const bg = baoGiaHopLe.value
-    return bg && bg.maPhieu && !bg.loiPhieu && phieuChot.value?.khoa === bg.khoaPhieu ? phieuChot.value : null
+    return bg && bg.maPhieu && !bg.loiPhieu && phieuChot.value?.ma === bg.maPhieu ? phieuChot.value : null
   })
   /** Phiếu vừa bị sửa mức giảm so với lúc khách thấy: { ma, cu, moi }; null nếu không đổi. */
   const phieuDoiMuc = computed(() => {
@@ -183,7 +190,7 @@ export const useCartStore = defineStore('cart', () => {
   /** Khách bấm "Áp dụng" mức mới của phiếu. */
   function nhanMucPhieuMoi() {
     const bg = baoGiaHopLe.value
-    if (chotHopLe.value && bg) phieuChot.value = { ...phieuChot.value, soTienGiam: Number(bg.soTienGiam) || 0, chotPhieu: bg.chotPhieu || null }
+    if (bg && bg.maPhieu) phieuChot.value = { ma: bg.maPhieu, soTienGiam: Number(bg.soTienGiam) || 0, chotPhieu: bg.chotPhieu || null }
   }
   /** Gửi kèm đơn: mức giảm khách đã thấy (+ chữ ký máy chủ); giu = true khi khách bấm "Hủy" để giữ nguyên mức đó. */
   function phieuDaThay(giu = false) {
@@ -194,8 +201,12 @@ export const useCartStore = defineStore('cart', () => {
 
   const discountAmount = computed(() => {
     if (!appliedVoucher.value) return 0
-    if (chotHopLe.value) return chotHopLe.value.soTienGiam
-    if (baoGiaHopLe.value) return Number(baoGiaHopLe.value.soTienGiam) || 0
+    if (phieuChot.value && phieuChot.value.ma === appliedVoucher.value.ma) {
+      return Math.max(0, Math.min(Number(phieuChot.value.soTienGiam) || 0, subTotal.value))
+    }
+    if (baoGiaHopLe.value && baoGiaHopLe.value.maPhieu === appliedVoucher.value.ma && !baoGiaHopLe.value.loiPhieu) {
+      return Math.max(0, Math.min(Number(baoGiaHopLe.value.soTienGiam) || 0, subTotal.value))
+    }
     const v = appliedVoucher.value
     // Chưa có báo giá máy chủ: tính tạm theo cùng công thức với quầy / backend (24/11, Task 2.2). loaiGiam: 1 = %, 2 = số tiền
     const laPhanTram = v.loaiGiam === 1 || v.hinhThucGiam === 1 || v.loai === 'PHAN_TRAM'
@@ -240,11 +251,6 @@ export const useCartStore = defineStore('cart', () => {
   })
 
   const finalTotal = computed(() => {
-    if (baoGiaHopLe.value) {
-      // Phiếu vừa bị sửa: trang vẫn tính theo mức giảm khách đã thấy cho tới khi khách chọn
-      const lech = phieuDoiMuc.value ? phieuDoiMuc.value.moi - phieuDoiMuc.value.cu : 0
-      return Math.max(0, (Number(baoGiaHopLe.value.thanhTien) || 0) + lech)
-    }
     return Math.max(0, subTotal.value - discountAmount.value + shippingFee.value)
   })
 
@@ -301,6 +307,8 @@ export const useCartStore = defineStore('cart', () => {
     saveToStorage(items.value)
     if (items.value.length === 0) {
       appliedVoucher.value = null
+      phieuChot.value = null
+      khongDungPhieu.value = false
     }
   }
 
@@ -308,6 +316,7 @@ export const useCartStore = defineStore('cart', () => {
     items.value = []
     appliedVoucher.value = null
     phieuChot.value = null
+    khongDungPhieu.value = false
     tinhGiao.value = ''
     phuongGiao.value = ''
     saveToStorage(items.value)
@@ -318,26 +327,36 @@ export const useCartStore = defineStore('cart', () => {
     items.value = loadFromStorage()
     if (items.value.length === 0) {
       appliedVoucher.value = null
+      phieuChot.value = null
+      khongDungPhieu.value = false
     }
   }
 
   function setVoucher(voucher) {
     appliedVoucher.value = voucher
-    phieuChot.value = null // chọn phiếu (lại): chốt theo báo giá kế tiếp
+    khongDungPhieu.value = false
+    if (voucher?.soTienGiam != null && Number(voucher.soTienGiam) > 0) {
+      phieuChot.value = { ma: voucher.ma, soTienGiam: Number(voucher.soTienGiam), chotPhieu: null }
+    } else {
+      phieuChot.value = null // chọn phiếu (lại): chốt theo báo giá kế tiếp
+    }
   }
 
   function removeVoucher() {
     appliedVoucher.value = null
     phieuChot.value = null
+    khongDungPhieu.value = true
   }
 
   return {
     items,
     appliedVoucher,
+    khongDungPhieu,
     totalCount,
     subTotal,
     giamTheoDot,
     loiPhieu,
+    loiPhieuMayChu,
     baoGia: baoGiaHopLe,
     taiBaoGia,
     discountAmount,

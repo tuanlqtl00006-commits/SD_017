@@ -42,9 +42,9 @@ describe('Trạng thái đợt giảm giá tính theo NGÀY GIỜ', () => {
     expect(daKetThuc(d, '2099-10-04T20:31:00')).toBe(true)
   })
 
-  it('công tắc tắt thì luôn "Ngừng hoạt động" (kể cả đã quá giờ kết thúc)', () => {
+  it('công tắc tắt: còn hạn thì "Ngừng hoạt động", quá giờ kết thúc thì "Đã kết thúc"', () => {
     expect(tinhTrangThai({ ...d, trangThai: 0 }, '2099-10-04T19:00:00')).toBe('NGUNG_HOAT_DONG')
-    expect(tinhTrangThai({ ...d, trangThai: 0 }, '2099-12-01T00:00:00')).toBe('NGUNG_HOAT_DONG')
+    expect(tinhTrangThai({ ...d, trangThai: 0 }, '2099-12-01T00:00:00')).toBe('DA_KET_THUC')
   })
 
   it('đợt cũ lưu theo ngày (00:00:00 - 23:59:59) vẫn chạy đúng', () => {

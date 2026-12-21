@@ -18,5 +18,5 @@ export function useBaoGiaGioHang(cart) {
     cart.taiBaoGia()
   })
   onBeforeUnmount(() => clearTimeout(hen))
-  useAutoRefresh(() => cart.taiBaoGia(), 3000, { chuKyMs: 30_000, chuDe: ['san-pham', 'ton-kho', 'giam-gia', 'phieu-giam-gia', 'cai-dat'] })
+  useAutoRefresh(() => cart.taiBaoGia(), 3000, { chuKyMs: 30_000, chuDe: ['san-pham', 'ton-kho', 'giam-gia', 'cai-dat'] })
 }

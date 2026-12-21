@@ -26,11 +26,11 @@ const dot = (over = {}) => ({
 })
 
 describe('Trạng thái đợt giảm giá (hàm thuần)', () => {
-  it('đã quá ngày kết thúc: công tắc bật = "Đã kết thúc", công tắc tắt = "Ngừng hoạt động"', () => {
+  it('đã quá ngày kết thúc: luôn là "Đã kết thúc" dù trước đó công tắc bật hay tắt', () => {
     expect(daKetThuc(dot(), '2026-10-12')).toBe(true)
     expect(daKetThuc(dot(), '2026-10-11')).toBe(false)
     expect(tinhTrangThai(dot({ trangThai: 1 }), '2026-10-12')).toBe('DA_KET_THUC')
-    expect(tinhTrangThai(dot({ trangThai: 0 }), '2026-10-12')).toBe('NGUNG_HOAT_DONG')
+    expect(tinhTrangThai(dot({ trangThai: 0 }), '2026-10-12')).toBe('DA_KET_THUC')
   })
   it('còn hạn: sắp diễn ra / đang diễn ra / ngừng hoạt động', () => {
     expect(tinhTrangThai(dot(), '2026-10-03')).toBe('SAP_DIEN_RA')
@@ -53,7 +53,7 @@ describe('Danh sách đợt giảm giá: công tắc tắt và khóa ở đợt 
   const dong = (w, ma) => w.findAll('tbody tr').find((tr) => tr.text().includes(ma))
   const DS = () => [dot({ id: 1, maDot: 'DGG007' }), dot({ id: 2, maDot: 'DGG006', trangThai: 0 })]
 
-  it('đợt đã kết thúc: công tắc TẮT và bị khóa (cả khi dữ liệu còn bật); nhãn vẫn là "Đã kết thúc" / "Ngừng hoạt động"', async () => {
+  it('đợt đã kết thúc: công tắc TẮT và bị khóa (cả khi dữ liệu còn bật); cả hai đều hiện "Đã kết thúc"', async () => {
     const w = await montarDanhSach([2026, 10, 12], DS())
     const bat = dong(w, 'DGG007')
     const tat = dong(w, 'DGG006')
@@ -68,8 +68,8 @@ describe('Danh sách đợt giảm giá: công tắc tắt và khóa ở đợt 
     expect(bat.text()).toContain('Đã kết thúc')
     expect(swTat.attributes('aria-checked')).toBe('false')
     expect(swTat.attributes('disabled')).toBeDefined()
-    expect(tat.text()).toContain('Ngừng hoạt động')
-    expect(tat.text()).not.toContain('Đã kết thúc')
+    expect(tat.text()).toContain('Đã kết thúc')
+    expect(tat.text()).not.toContain('Ngừng hoạt động')
     w.unmount()
   })
 
