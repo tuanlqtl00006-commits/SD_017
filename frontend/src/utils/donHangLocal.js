@@ -44,7 +44,7 @@ export function docTatCaDonHang() {
 }
 
 // Trạng thái của backend (0 hủy, 1 chờ xác nhận, 2 đã xác nhận, 3 chờ lấy hàng, 4 đang giao, 5 đã giao, 6 hoàn thành, 8 giao thất bại)
-// -> trạng thái dùng ở trang Tài khoản (0 chờ xác nhận, 1 đã xác nhận, 2 đang giao, 3 hoàn thành, 6 đã hủy)
+// -> trạng thái dùng ở trang Tài khoản (0 chờ xác nhận, 1 đã xác nhận, 2 đang giao, 3 hoàn thành, 6 đã hủy, 7 hoàn tiền)
 const TRANG_THAI_TU_BACKEND = {
   0: [6, 'Đã hủy'],
   1: [0, 'Chờ xác nhận'],
@@ -53,7 +53,45 @@ const TRANG_THAI_TU_BACKEND = {
   4: [2, 'Đang giao hàng'],
   5: [2, 'Đã giao hàng'],
   6: [3, 'Hoàn thành'],
+  7: [7, 'Hoàn tiền'],
   8: [2, 'Giao hàng thất bại'],
+}
+
+// Món hàng của máy chủ -> dạng dùng ở trang Tài khoản
+const monTuMayChu = (c) => ({
+  sanPhamId: c.idSanPham,
+  sanPhamTen: c.tenSanPham || 'Sản phẩm',
+  maSpct: c.maSpct || '',
+  mauSac: c.mauSac || '',
+  trongLuong: c.trongLuong || '',
+  chuVi: c.chuVi || '',
+  soLuong: c.soLuong,
+  giaBan: Number(c.donGia) || 0,
+})
+
+/**
+ * Danh sách đơn thật của khách từ máy chủ (GET /khach/don-hang) -> dạng dùng ở trang Tài khoản, rồi lưu lại trên máy.
+ * Đơn chỉ còn trong trình duyệt mà máy chủ không có (đã xóa khỏi CSDL) thì bỏ. Giữ các thông tin khác đã lưu lúc đặt (vd tên phương thức).
+ */
+export function nhanDonTuMayChu(dsMayChu) {
+  const cu = new Map(docDonHang().map((o) => [o.maHoaDon, o]))
+  const ds = dsMayChu.map((d) => {
+    const m = TRANG_THAI_TU_BACKEND[Number(d.trangThai)] || [0, 'Chờ xác nhận']
+    return {
+      ...cu.get(d.maHoaDon),
+      maHoaDon: d.maHoaDon,
+      ngayTao: d.ngayTao,
+      taiQuay: !!d.taiQuay,
+      trangThai: m[0],
+      trangThaiText: m[1],
+      tongThanhToan: Number(d.thanhTien) || 0,
+      idPhuongThucThanhToan: d.idPhuongThucThanhToan,
+      daThanhToanDu: d.daThanhToanDu ?? true,
+      items: (d.chiTiet || []).map(monTuMayChu),
+    }
+  })
+  ghiDonHang(ds)
+  return ds
 }
 
 /**
@@ -84,16 +122,7 @@ export async function dongBoTrangThaiDon(ds, hoiBackend) {
         // Món hàng lấy theo hóa đơn thật (bản lưu lúc đặt có thể thiếu tên sản phẩm / sai biến thể)
         const chiTiet = Array.isArray(d?.chiTiet) ? d.chiTiet : []
         if (chiTiet.length) {
-          const items = chiTiet.map((c) => ({
-            sanPhamId: c.idSanPham,
-            sanPhamTen: c.tenSanPham || 'Sản phẩm',
-            maSpct: c.maSpct || '',
-            mauSac: c.mauSac || '',
-            trongLuong: c.trongLuong || '',
-            chuVi: c.chuVi || '',
-            soLuong: c.soLuong,
-            giaBan: Number(c.donGia) || 0,
-          }))
+          const items = chiTiet.map(monTuMayChu)
           if (JSON.stringify(items) !== JSON.stringify(o.items)) {
             o.items = items
             doi = true

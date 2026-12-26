@@ -133,7 +133,7 @@ describe('Tự cập nhật, không phải bấm', () => {
     ghiDonHang([{ maHoaDon: 'HD900', trangThai: 0, trangThaiText: 'Chờ xác nhận', items: [], tongTien: 1000 }])
     let trangThaiDon = 1
     api.get.mockImplementation(async (url) => {
-      if (url.startsWith('/khach/don-hang/')) return { data: { trangThai: trangThaiDon, chiTiet: [] } }
+      if (url === '/khach/don-hang') return { data: [{ maHoaDon: 'HD900', trangThai: trangThaiDon, thanhTien: 1000, chiTiet: [] }] }
       return { data: url === '/khach/tai-khoan' ? {} : [] }
     })
     const w = ganVao(AccountView)
@@ -144,11 +144,11 @@ describe('Tự cập nhật, không phải bấm', () => {
     await coTin('hoa-don')
     expect(w.text()).toContain('Đã xác nhận')
 
-    const truoc = soLanGoi('/khach/don-hang/')
+    const truoc = soLanGoi('/khach/don-hang')
     const nutHoSo = w.findAll('button').find((b) => /thông tin|hồ sơ/i.test(b.text()))
     await nutHoSo.trigger('click')
     await coTin('hoa-don')
     await new Promise((r) => setTimeout(r, 50))
-    expect(soLanGoi('/khach/don-hang/')).toBe(truoc)
+    expect(soLanGoi('/khach/don-hang')).toBe(truoc)
   })
 })

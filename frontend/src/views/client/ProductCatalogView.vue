@@ -181,7 +181,7 @@ const currentBanner = computed(() => {
     title: title,
     highlight: 'chính hãng',
     tag: 'Cửa hàng vợt cầu lông',
-    priceText: 'Cam kết chất lượng 100%',
+    priceText: 'Xem giá và số lượng còn theo từng phân loại',
     bg: 'radial-gradient(120% 140% at 85% 20%, #2547b8 0%, #0b1b3f 70%)', // cùng tông xanh đậm với banner trang chủ
     mauNhan: '#93c5fd',
   }

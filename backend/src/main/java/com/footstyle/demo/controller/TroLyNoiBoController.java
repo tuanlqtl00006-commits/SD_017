@@ -20,6 +20,7 @@ public class TroLyNoiBoController {
     static final int DO_DAI_TOI_DA = 500;
 
     private final TroLyNoiBoService service;
+    private final com.footstyle.demo.service.TroLyAiService ai;
 
     @GetMapping("/chao")
     public TroLyNoiBoService.TraLoi chao() {
@@ -31,6 +32,6 @@ public class TroLyNoiBoController {
         String cauHoi = body == null ? null : body.get("cauHoi");
         if (cauHoi == null || cauHoi.isBlank()) throw ApiException.badRequest("Hãy nhập câu hỏi.");
         if (cauHoi.length() > DO_DAI_TOI_DA) throw ApiException.badRequest("Câu hỏi tối đa " + DO_DAI_TOI_DA + " ký tự.");
-        return service.traLoi(cauHoi, XacThuc.nhanVien());
+        return ai.choNhanVien(cauHoi, XacThuc.nhanVien());
     }
 }

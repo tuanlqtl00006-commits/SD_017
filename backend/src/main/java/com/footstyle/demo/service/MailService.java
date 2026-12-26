@@ -933,6 +933,37 @@ public class MailService {
         luongGui.submit(() -> gui(den, thu, logoGan));
     }
 
+    /** Món khách yêu thích vừa giảm giá / có hàng lại (chỉ gửi cho khách đã tự bật ở trang Yêu thích); mỗi phần tử của tin là một dòng chữ. */
+    public void guiMonYeuThich(String hoTen, String email, java.util.List<String> tin) {
+        if (email == null || !email.contains("@") || tin == null || tin.isEmpty()) return;
+        final String den = email.trim();
+        String ten = hoTen == null || hoTen.isBlank() ? "bạn" : hoTen.trim();
+        String tieuDe = "Tin mới về " + tin.size() + " sản phẩm bạn yêu thích - " + tenCuaHang;
+        String ketThuc = "Giá có thể thay đổi khi hết đợt giảm. Bạn nhận thư này vì đã bật nhận tin ở trang Sản phẩm yêu thích; muốn dừng thì vào trang đó và tắt đi.";
+        StringBuilder chu = new StringBuilder("Xin chào " + ten + ",\n\n");
+        for (String t : tin) chu.append("- ").append(t).append('\n');
+        if (linkCuaHang != null) chu.append("\nXem tại: ").append(linkCuaHang).append('\n');
+        chu.append('\n').append(ketThuc).append('\n');
+
+        final byte[] logoGan = logo;
+        String phong = "font-family:Arial,Helvetica,sans-serif;";
+        StringBuilder h = new StringBuilder(4000);
+        moKhungHtml(h, tieuDe, tin.get(0), "#2563eb", logoGan != null, "SẢN PHẨM YÊU THÍCH", "Món bạn thích có tin mới");
+        h.append("<tr><td style=\"padding:16px 28px 8px 28px;").append(phong).append("font-size:15px;line-height:24px;color:#374151;\">")
+                .append("Xin chào <strong>").append(esc(ten)).append("</strong>,</td></tr>\n");
+        h.append("<tr><td style=\"padding:8px 28px;").append(phong).append("font-size:14px;line-height:24px;color:#111827;\">");
+        for (String t : tin) h.append("• ").append(esc(t)).append("<br>");
+        h.append("</td></tr>\n");
+        if (linkCuaHang != null) {
+            h.append("<tr><td style=\"padding:8px 28px;").append(phong).append("font-size:14px;\"><a href=\"").append(esc(linkCuaHang)).append("\">Mở cửa hàng</a></td></tr>\n");
+        }
+        h.append("<tr><td style=\"padding:8px 28px 12px 28px;").append(phong).append("font-size:12px;line-height:20px;color:#6b7280;\">").append(esc(ketThuc)).append("</td></tr>\n");
+        dongKhungHtml(h);
+
+        final ThuMail thu = new ThuMail(tieuDe, chu.toString(), h.toString());
+        luongGui.submit(() -> gui(den, thu, logoGan));
+    }
+
     /**
      * Báo khách cửa hàng ĐÃ chuyển trả tiền (nhân viên bấm "Xác nhận đã hoàn tiền"). Thư "sẽ hoàn tiền" gửi lúc hủy đơn;
      * thư này để khách biết tiền đã được trả (cô test case khó 14/11 [08:21–09:27]: "khách nhận được email", "đã hoàn tiền hay chưa").

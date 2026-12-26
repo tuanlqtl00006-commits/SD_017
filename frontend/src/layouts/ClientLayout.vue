@@ -7,6 +7,9 @@ import { formatMoney } from '../utils/format'
 import { cuaHangService } from '../services/cuaHangService'
 import NutChatKhach from '../components/chat/NutChatKhach.vue'
 import ToastHost from '../components/common/ToastHost.vue'
+import ThanhSoSanh from '../components/shop/ThanhSoSanh.vue'
+import { useCaiUngDung } from '../composables/useCaiUngDung'
+import { napSanPhamLuu, useSanPhamLuu } from '../composables/useSanPhamLuu'
 import '../assets/client.css'
 import '../assets/client-theme.css'
 import { dungCaiDatVanChuyen } from '../services/caiDatVanChuyen'
@@ -27,6 +30,10 @@ const linkDangKy = computed(() => {
 
 const cartStore = useCartStore()
 const auth = useAuth()
+// Yêu thích / đã xem / so sánh lưu theo tài khoản: đăng nhập, đăng xuất thì đọc lại
+const { luu } = useSanPhamLuu()
+const { caiDuoc, cai } = useCaiUngDung()
+watch(() => auth.trangThai.nguoiDung?.id, napSanPhamLuu)
 // Dải thông báo trên cùng: ngưỡng miễn phí vận chuyển lấy từ cài đặt thật của quản lý
 const caiDatShip = dungCaiDatVanChuyen()
 
@@ -195,6 +202,11 @@ function handleSearch() {
                 <i class="bi bi-search"></i> Không tìm thấy sản phẩm phù hợp
               </div>
             </div>          </div>
+
+          <RouterLink to="/shop/yeu-thich" class="vnb-cart-link flex-shrink-0" title="Sản phẩm yêu thích" aria-label="Sản phẩm yêu thích" data-testid="nav-yeu-thich">
+            <i class="bi bi-heart"></i>
+            <span v-if="luu.yeuThich.length" class="vnb-cart-badge">{{ luu.yeuThich.length }}</span>
+          </RouterLink>
 
           <!-- Giỏ hàng -->
           <div
@@ -431,6 +443,9 @@ function handleSearch() {
         </div>
 
         <div class="border-top border-secondary pt-3 text-center small vnb-footer-text">
+          <button v-if="caiDuoc" type="button" class="btn btn-sm btn-outline-light rounded-pill d-block mx-auto mb-2" data-testid="cai-ung-dung" @click="cai">
+            <i class="bi bi-phone" aria-hidden="true"></i> Cài FootStyle lên máy
+          </button>
           © 2026 FootStyle Badminton Shop. Mọi quyền được bảo lưu.
         </div>
       </div>
@@ -438,6 +453,8 @@ function handleSearch() {
 
     <!-- Nút chat nổi (trợ lý ảo) ở góc dưới bên phải -->
     <NutChatKhach />
+    <!-- Chỉ ở các trang xem hàng, không chen vào giỏ hàng / thanh toán / tài khoản -->
+    <ThanhSoSanh v-if="/^\/shop(\/(san-pham|goi-y|yeu-thich)(\/.*)?)?\/?$/.test(route?.path || '')" />
     <ToastHost />
   </div>
 </template>

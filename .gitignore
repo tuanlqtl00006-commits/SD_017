@@ -10,6 +10,10 @@ backend/cai-dat/
 cai-dat/
 # Chứa mật khẩu ứng dụng Gmail - không đẩy lên GitHub (dùng mail.properties.example làm mẫu)
 backend/src/main/resources/mail.properties
+# Chứa khóa Claude API (tính tiền theo lượt) - không đẩy lên GitHub (dùng claude.properties.example làm mẫu)
+backend/src/main/resources/claude.properties
+# Chứa token Giao Hàng Nhanh - không đẩy lên GitHub (dùng ghn.properties.example làm mẫu)
+backend/src/main/resources/ghn.properties
 backend/backend.log
 
 # File zip backup / anh tam

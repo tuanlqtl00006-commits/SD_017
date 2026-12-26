@@ -110,6 +110,11 @@ public class CuaHangService {
     ) {
         public record ItemRequest(Integer idSanPhamChiTiet, Integer soLuong) {}
 
+        public DatHangOnlineRequest voiKhach(Integer idKhach) {
+            return new DatHangOnlineRequest(hoTenNguoiNhan, sdtNguoiNhan, emailNguoiNhan, diaChiGiaoHang, tinhThanh, phuongXa, ghiChu, idKhach,
+                    idPhuongThucThanhToan, maPhieuGiamGia, chiTiet, soTienGiamDaThay, giuNguyenGiamCu, chotPhieu);
+        }
+
         public DatHangOnlineRequest(String hoTenNguoiNhan, String sdtNguoiNhan, String emailNguoiNhan, String diaChiGiaoHang, String tinhThanh,
                                     String phuongXa, String ghiChu, Integer idKhachHang, Integer idPhuongThucThanhToan, String maPhieuGiamGia,
                                     List<ItemRequest> chiTiet) {
@@ -660,12 +665,15 @@ public class CuaHangService {
             dsChiTiet.add(ct);
         }
 
+        // Hỏi phí giao trước khi khóa phiếu: có thể phải gọi bản đồ qua mạng, không để đơn khác dùng cùng phiếu chờ theo
+        long phiNoi = phiNoiNhan(req.tinhThanh(), req.phuongXa(), req.diaChiGiaoHang());
+
         // Tính giảm giá phiếu voucher
         PhieuGiamGia phieu = null;
         long soTienGiam = 0;
         if (req.maPhieuGiamGia() != null && !req.maPhieuGiamGia().trim().isEmpty()) {
             // Mã không dùng được (hết hạn / sai đối tượng / chưa đủ đơn tối thiểu...) thì báo lỗi rõ ràng, không bỏ qua âm thầm
-            PhieuGiamGia p = phieuRepo.findFirstByMaPhieuIgnoreCase(req.maPhieuGiamGia().trim())
+            PhieuGiamGia p = phieuRepo.khoaTheoMa(req.maPhieuGiamGia().trim())
                     .orElseThrow(() -> ApiException.badRequest("Mã phiếu giảm giá không tồn tại."));
             String lyDoPhieu = lyDoPhieuKhongDung(p, tongTien, req.idKhachHang());
             if (lyDoPhieu != null) throw ApiException.badRequest("Không áp dụng được mã " + p.getMaPhieu() + ": " + lyDoPhieu);
@@ -703,7 +711,7 @@ public class CuaHangService {
         }
 
         // Phí vận chuyển: đơn đạt ngưỡng miễn phí (quản lý cài đặt) thì 0; chưa đạt thì theo địa chỉ nhận hàng (Hà Nội: phường 25.000, xã 30.000; tỉnh khác tùy tỉnh)
-        long phiVanChuyen = caiDatVanChuyen.phi(tongTien, phiNoiNhan(req.tinhThanh(), req.phuongXa(), req.diaChiGiaoHang()));
+        long phiVanChuyen = caiDatVanChuyen.phi(tongTien, phiNoi);
         long thanhTien = Math.max(0L, tongTien - soTienGiam + phiVanChuyen);
 
         // Tạo hóa đơn
@@ -850,6 +858,10 @@ public class CuaHangService {
                                   String tinhThanh, String phuongXa) {
         public TinhTienRequest(List<DatHangOnlineRequest.ItemRequest> chiTiet, String maPhieuGiamGia, Integer idKhachHang, String tinhThanh) {
             this(chiTiet, maPhieuGiamGia, idKhachHang, tinhThanh, null);
+        }
+
+        public TinhTienRequest voiKhach(Integer idKhach) {
+            return new TinhTienRequest(chiTiet, maPhieuGiamGia, idKhach, tinhThanh, phuongXa);
         }
     }
 
@@ -1018,7 +1030,7 @@ public class CuaHangService {
     public Map<String, Object> doiSangCod(String maHoaDon, String sdt) {
         String ma = maHoaDon == null ? "" : maHoaDon.trim();
         String so = sdt == null ? "" : sdt.replaceAll("\\D", "");
-        HoaDon hd = ma.isEmpty() ? null : hoaDonRepo.findFirstByMaHoaDonIgnoreCase(ma).orElse(null);
+        HoaDon hd = ma.isEmpty() ? null : hoaDonRepo.khoaTheoMa(ma).orElse(null);
         if (hd == null || so.isEmpty() || !dungSdtDatHang(hd, so)) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy đơn hàng " + ma + " với số điện thoại này.", null, null, null);
         }
@@ -1119,9 +1131,8 @@ public class CuaHangService {
         if (hoaDonService == null || hd == null || hd.getId() == null) return false;
         try {
             if (!laDonTreo(hd, daTraCuaDon(hd), bayGio())) return false;
-            hoaDonService.doiTrangThai(hd.getId(),
+            return hoaDonService.tuHuyQuaHan(hd.getId(),
                     new com.footstyle.demo.dto.HoaDonTrangThaiRequest(HoaDon.DA_HUY, LY_DO_TU_HUY_QUA_HAN, "Hệ thống"));
-            return true;
         } catch (RuntimeException e) {
             org.slf4j.LoggerFactory.getLogger(CuaHangService.class).warn("Không tự hủy được đơn quá hạn {}: {}", hd.getMaHoaDon(), e.getMessage());
             return false;
@@ -1236,7 +1247,7 @@ public class CuaHangService {
         Map<String, Object> chiTiet = new LinkedHashMap<>((Map<String, Object>) res.get("chiTietDon"));
         chiTiet.put("daChe", true);
         Map<String, Object> info = new LinkedHashMap<>((Map<String, Object>) chiTiet.get("hoaDon"));
-        for (String k : List.of("ghiChu", "maPhieuGiamGia", "tenPhieuGiamGia")) info.put(k, null);
+        for (String k : List.of("ghiChu", "maPhieuGiamGia", "tenPhieuGiamGia", "vanDon")) info.put(k, null);
         chiTiet.put("hoaDon", info);
 
         Map<String, Object> khach = new LinkedHashMap<>((Map<String, Object>) chiTiet.getOrDefault("khachHang", Map.of()));
@@ -1315,23 +1326,60 @@ public class CuaHangService {
         return chiTietDon(hd);
     }
 
+    private static Map<String, Object> monHang(HoaDonChiTiet c) {
+        SanPhamChiTiet bt = c.getSanPhamChiTiet();
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("idSanPham", bt != null && bt.getSanPham() != null ? bt.getSanPham().getId() : null);
+        m.put("maSpct", bt != null ? bt.getMaSpct() : null);
+        m.put("tenSanPham", bt != null && bt.getSanPham() != null ? bt.getSanPham().getTenSanPham() : "");
+        m.put("mauSac", bt != null && bt.getMauSac() != null ? bt.getMauSac().getTen() : "");
+        m.put("trongLuong", bt != null && bt.getTrongLuong() != null ? bt.getTrongLuong().getTen() : "");
+        m.put("chuVi", bt != null && bt.getChuVi() != null ? bt.getChuVi().getTen() : "");
+        m.put("soLuong", c.getSoLuong());
+        m.put("donGia", c.getDonGia());
+        m.put("thanhTien", c.getThanhTien());
+        return m;
+    }
+
+    /** Số đơn tối đa ở "Đơn hàng của tôi" (mới nhất trước). */
+    static final int SO_DON_CUA_TOI = 100;
+
+    /**
+     * Đơn của khách đang đăng nhập, mới nhất trước: cả đơn đặt online và đơn mua tại quầy có ghi tên khách (hóa đơn quầy đang bán dở thì không).
+     * Trước đây trang tài khoản chỉ đọc đơn lưu trên trình duyệt, nên khách đăng nhập ở máy khác không thấy đơn nào.
+     */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> donCuaKhach(Integer idKhach) {
+        List<HoaDon> ds = hoaDonRepo.findByKhachHang_IdOrderByNgayTaoDescIdDesc(idKhach, org.springframework.data.domain.PageRequest.of(0, SO_DON_CUA_TOI))
+                .stream().filter(h -> !laHoaDonChoTaiQuay(h)).toList();
+        if (ds.isEmpty()) return List.of();
+        Map<Integer, List<Map<String, Object>>> mon = new HashMap<>();
+        for (HoaDonChiTiet c : hoaDonChiTietRepo.findByHoaDon_IdInOrderByIdAsc(ds.stream().map(HoaDon::getId).toList())) {
+            mon.computeIfAbsent(c.getHoaDon().getId(), k -> new ArrayList<>()).add(monHang(c));
+        }
+        List<Map<String, Object>> kq = new ArrayList<>();
+        for (HoaDon hd : ds) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("maHoaDon", hd.getMaHoaDon());
+            m.put("ngayTao", hd.getNgayTao());
+            m.put("taiQuay", Integer.valueOf(HoaDon.TAI_QUAY).equals(hd.getLoaiDon()));
+            m.put("trangThai", hd.getTrangThai());
+            m.put("thanhTien", hd.getThanhTien());
+            m.put("idPhuongThucThanhToan", hd.getIdPhuongThucThanhToan());
+            // Chỉ đơn còn chờ mới cần biết đã trả đủ chưa (nút "Thanh toán"), khỏi hỏi lịch sử thanh toán của từng đơn cũ
+            if (hd.getTrangThai() != null && hd.getThanhTien() != null
+                    && (hd.getTrangThai() == HoaDon.CHO_XAC_NHAN || hd.getTrangThai() == HoaDon.DA_XAC_NHAN)) {
+                m.put("daThanhToanDu", daTraCuaDon(hd) >= hd.getThanhTien().longValue());
+            }
+            m.put("chiTiet", mon.getOrDefault(hd.getId(), List.of()));
+            kq.add(m);
+        }
+        return kq;
+    }
+
     private Map<String, Object> chiTietDon(HoaDon hd) {
         List<HoaDonChiTiet> cts = hoaDonChiTietRepo.findByHoaDon_IdOrderByIdAsc(hd.getId());
-        List<Map<String, Object>> monHangs = new ArrayList<>();
-        for (HoaDonChiTiet c : cts) {
-            SanPhamChiTiet bt = c.getSanPhamChiTiet();
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("idSanPham", bt != null && bt.getSanPham() != null ? bt.getSanPham().getId() : null);
-            m.put("maSpct", bt != null ? bt.getMaSpct() : null);
-            m.put("tenSanPham", bt != null && bt.getSanPham() != null ? bt.getSanPham().getTenSanPham() : "");
-            m.put("mauSac", bt != null && bt.getMauSac() != null ? bt.getMauSac().getTen() : "");
-            m.put("trongLuong", bt != null && bt.getTrongLuong() != null ? bt.getTrongLuong().getTen() : "");
-            m.put("chuVi", bt != null && bt.getChuVi() != null ? bt.getChuVi().getTen() : "");
-            m.put("soLuong", c.getSoLuong());
-            m.put("donGia", c.getDonGia());
-            m.put("thanhTien", c.getThanhTien());
-            monHangs.add(m);
-        }
+        List<Map<String, Object>> monHangs = cts.stream().map(CuaHangService::monHang).toList();
 
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("id", hd.getId());
@@ -1415,7 +1463,7 @@ public class CuaHangService {
     static Map<String, Object> banChoKhach(Map<String, Object> chiTiet) {
         Map<String, Object> res = new LinkedHashMap<>(chiTiet);
         Map<String, Object> info = new LinkedHashMap<>((Map<String, Object>) chiTiet.get("hoaDon"));
-        for (String k : List.of("chuyenDuoc", "duocChinhSua", "daChinhSua", "tenNhanVien", "maNhanVien")) info.remove(k);
+        for (String k : List.of("chuyenDuoc", "duocChinhSua", "daChinhSua", "duocGuiGhn", "chiNhanh", "tenNhanVien", "maNhanVien")) info.remove(k);
         res.put("hoaDon", info);
         res.remove("duocXacNhanThanhToan");
         res.remove("duocBaoHetHang");

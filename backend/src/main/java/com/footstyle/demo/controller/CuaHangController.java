@@ -65,13 +65,19 @@ public class CuaHangController {
 
     @PostMapping("/dat-hang")
     public Map<String, Object> datHangOnline(@RequestBody CuaHangService.DatHangOnlineRequest req) {
-        return service.datHangOnline(req);
+        CuaHangService.DatHangOnlineRequest that = req == null ? null : req.voiKhach(idKhachDangNhap());
+        return com.footstyle.demo.service.ThuLai.khiTrungMa(() -> service.datHangOnline(that));
     }
 
     /** Tính tiền giỏ hàng như lúc đặt (giá đợt hiện tại, phiếu, phí giao) để giỏ hàng / thanh toán hiện đúng số máy chủ thu. */
     @PostMapping("/tinh-tien")
     public Map<String, Object> tinhTien(@RequestBody(required = false) CuaHangService.TinhTienRequest req) {
-        return service.tinhTien(req);
+        return service.tinhTien(req == null ? null : req.voiKhach(idKhachDangNhap()));
+    }
+
+    /** Khách lấy từ phiên đăng nhập, KHÔNG tin id do trình duyệt gửi: nếu không thì ai cũng dùng được phiếu cá nhân của khách khác. */
+    private static Integer idKhachDangNhap() {
+        return com.footstyle.demo.security.XacThuc.hienTai().filter(nd -> nd.laKhachHang()).map(nd -> nd.id()).orElse(null);
     }
 
     @GetMapping("/tra-cuu")

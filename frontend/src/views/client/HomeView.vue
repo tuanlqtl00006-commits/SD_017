@@ -34,7 +34,7 @@ const bannerList = computed(() => {
       tag: 'FOOTSTYLE',
       title: 'VỢT CẦU LÔNG CHÍNH HÃNG',
       subtitle: `${ds.length || ''} MẪU VỢT ĐANG BÁN`.trim(),
-      desc: tenHang ? `Vợt cầu lông chính hãng từ ${tenHang}, bảo hành uy tín và hỗ trợ tư vấn chọn vợt phù hợp.` : 'Vợt cầu lông chính hãng từ các thương hiệu hàng đầu, đa dạng thông số phù hợp mọi lối chơi.',
+      desc: tenHang ? `Vợt cầu lông chính hãng từ ${tenHang}, hỗ trợ tư vấn chọn vợt phù hợp.` : 'Vợt cầu lông chính hãng từ các thương hiệu hàng đầu, đa dạng thông số phù hợp mọi lối chơi.',
       btnText: 'MUA SẮM NGAY',
       btnLink: '/shop/san-pham',
       bgGradient: 'linear-gradient(135deg, #0b1b3f 0%, #1e3a8a 100%)',

@@ -1,4 +1,5 @@
 import { createApp } from 'vue'
+import './composables/useCaiUngDung' // nghe sự kiện cài ứng dụng ngay từ đầu, trễ thì mất
 import { createPinia } from 'pinia'
 import './style.css'
 import './assets/admin.css'

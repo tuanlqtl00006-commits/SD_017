@@ -194,7 +194,8 @@ public class BienTheService {
     // Sửa: được đổi sản phẩm (vd SP008 -> SP007), mã biến thể không sửa tay (chỉ đổi phần đầu theo sản phẩm mới)
     @Transactional
     public BienTheResponse sua(Integer id, BienTheRequest req) {
-        SanPhamChiTiet b = timBienThe(id);
+        SanPhamChiTiet b = bienTheRepo.khoaTheoId(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy biến thể."));
+        req = theoTonHienTai(b, req);
 
         // Sản phẩm: mặc định giữ nguyên; nếu đổi sang sản phẩm khác thì sản phẩm mới phải tồn tại và đang hoạt động
         loi(req.idSanPham() == null, "Chọn sản phẩm.");
@@ -244,6 +245,30 @@ public class BienTheService {
     }
 
     /* ===================== Hàm phụ ===================== */
+
+    /** Tồn kho theo chi nhánh. Nạp bằng setter; test dựng tay thì coi như chỉ có một chi nhánh. */
+    private KhoChiNhanh kho;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setKho(KhoChiNhanh kho) {
+        this.kho = kho;
+    }
+
+    private KhoChiNhanh kho() {
+        if (kho == null) kho = KhoChiNhanh.motChiNhanh(bienTheRepo);
+        return kho;
+    }
+
+    /** Form sửa mở từ lúc tồn là soLuongTonCu, nay hàng đã bán / nhập thêm: xem BienTheRequest.soLuongTonCu. */
+    private static BienTheRequest theoTonHienTai(SanPhamChiTiet b, BienTheRequest req) {
+        int ton = b.getSoLuongTon() == null ? 0 : b.getSoLuongTon();
+        if (req.soLuongTonCu() == null || req.soLuongTonCu() == ton) return req;
+        if (!req.soLuongTonCu().equals(req.soLuongTon())) {
+            throw ApiException.conflict("Số lượng tồn vừa thay đổi từ " + req.soLuongTonCu() + " thành " + ton
+                    + " (có người vừa bán hoặc nhập hàng). Vui lòng đóng rồi mở lại biến thể để nhập số lượng tồn mới.");
+        }
+        return new BienTheRequest(req.idSanPham(), req.idMauSac(), req.idTrongLuong(), req.idChuVi(), req.ma(), req.giaBan(), ton, req.xacNhanCapNhat());
+    }
 
     private SanPhamChiTiet timBienThe(Integer id) {
         return bienTheRepo.findById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy biến thể."));
@@ -310,6 +335,9 @@ public class BienTheService {
         loi(req.soLuongTon() == null, "Nhập số lượng tồn.");
         loi(req.soLuongTon() < 0, "Số lượng tồn là số nguyên từ 0 trở lên.");
         loi(req.soLuongTon() > 1_000_000, "Số lượng tồn tối đa 1.000.000.");
+        // Số nhập ở đây là tổng cả cửa hàng; phần đang ở chi nhánh khác không giảm từ đây được (chuyển hàng về rồi sửa)
+        int noiKhac = b.getId() == null ? 0 : kho().oChiNhanhKhac(b.getId());
+        loi(req.soLuongTon() < noiKhac, "Đang có " + noiKhac + " sản phẩm này ở các chi nhánh khác nên tổng tồn không được dưới " + noiKhac + ".");
         b.setSoLuongTon(req.soLuongTon());
     }
 

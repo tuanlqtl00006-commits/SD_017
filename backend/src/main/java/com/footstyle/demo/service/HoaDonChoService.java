@@ -83,6 +83,19 @@ public class HoaDonChoService {
         giaLucThem.luu(ct.getId(), new GiaLucThemKho.GiaLucThem(donGia, giaGoc, gia.phanTram().getOrDefault(c.getId().longValue(), 0.0), truoc));
     }
 
+    /** Tồn kho theo chi nhánh. Nạp bằng setter; test dựng tay thì coi như chỉ có một chi nhánh. */
+    private KhoChiNhanh kho;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setKho(KhoChiNhanh kho) {
+        this.kho = kho;
+    }
+
+    private KhoChiNhanh kho() {
+        if (kho == null) kho = KhoChiNhanh.motChiNhanh(spctRepo);
+        return kho;
+    }
+
     void datDongHo(Clock dongHo) {
         this.dongHo = dongHo;
     }
@@ -159,6 +172,7 @@ public class HoaDonChoService {
         } catch (DataIntegrityViolationException e) {
             throw new ApiException(HttpStatus.CONFLICT, "Mã hóa đơn vừa bị trùng với máy khác. Vui lòng bấm lại.", "TRUNG_MA", null);
         }
+        kho().ganHoaDon(h.getId(), kho().cuaNhanVien(nd.id()));
         LichSuHoaDon ls = new LichSuHoaDon();
         ls.setHoaDon(h);
         ls.setHanhDong("Tạo đơn hàng");
@@ -215,7 +229,7 @@ public class HoaDonChoService {
         }
         int tongSauKhiThem = sl + (cungGia == null ? 0 : cungGia.getSoLuong());
         if (tongSauKhiThem > BanHangService.SO_LUONG_TOI_DA) throw ApiException.badRequest("Mỗi dòng tối đa " + BanHangService.SO_LUONG_TOI_DA + " sản phẩm.");
-        truKho(c, sl);
+        truKho(h, c, sl);
         if (cungGia != null) {
             cungGia.setSoLuong(tongSauKhiThem);
             cungGia.setThanhTien(BigDecimal.valueOf(donGia * tongSauKhiThem));
@@ -268,8 +282,8 @@ public class HoaDonChoService {
                 ct.setDonGia(BigDecimal.valueOf(giaMoi));
             }
         }
-        if (moi > cu) truKho(c, moi - cu);
-        else if (moi < cu) spctRepo.congTonKho(c.getId(), cu - moi);
+        if (moi > cu) truKho(h, c, moi - cu);
+        else if (moi < cu) kho().cong(kho().cuaHoaDon(h.getId()), c.getId(), cu - moi);
         ct.setSoLuong(moi);
         ct.setThanhTien(BigDecimal.valueOf(long0(ct.getDonGia()) * moi));
         chiTietRepo.save(ct);
@@ -283,7 +297,7 @@ public class HoaDonChoService {
         HoaDon h = cuaToi(id);
         HoaDonChiTiet ct = dongCua(h, idChiTiet);
         int sl = ct.getSoLuong() == null ? 0 : ct.getSoLuong();
-        if (sl > 0) spctRepo.congTonKho(ct.getSanPhamChiTiet().getId(), sl);
+        if (sl > 0) kho().cong(kho().cuaHoaDon(h.getId()), ct.getSanPhamChiTiet().getId(), sl);
         Integer idBienThe = ct.getSanPhamChiTiet().getId();
         chiTietRepo.delete(ct);
         giaLucThem.xoa(ct.getId());
@@ -353,9 +367,10 @@ public class HoaDonChoService {
 
     private void huyVaTraKho(HoaDon h, NguoiDung nd, String lyDo) {
         List<HoaDonChiTiet> dong = chiTietRepo.findByHoaDon_IdOrderByIdAsc(h.getId());
+        Integer idCn = kho().cuaHoaDon(h.getId());
         for (HoaDonChiTiet ct : dong) {
             int sl = ct.getSoLuong() == null ? 0 : ct.getSoLuong();
-            if (sl > 0) spctRepo.congTonKho(ct.getSanPhamChiTiet().getId(), sl);
+            if (sl > 0) kho().cong(idCn, ct.getSanPhamChiTiet().getId(), sl);
         }
         // Hóa đơn không còn chờ: bỏ giá lúc thêm của các dòng khỏi tệp (tệp chỉ giữ dòng của hóa đơn đang chờ)
         giaLucThem.xoaNhieu(dong.stream().map(HoaDonChiTiet::getId).toList());
@@ -382,7 +397,7 @@ public class HoaDonChoService {
     /** Hóa đơn chờ của chính người đang đăng nhập (người khác / đã thanh toán / đã hủy thì báo lỗi). */
     HoaDon cuaToi(Integer id) {
         NguoiDung nd = XacThuc.nhanVien();
-        HoaDon h = id == null ? null : hoaDonRepo.findById(id).orElse(null);
+        HoaDon h = id == null ? null : hoaDonRepo.khoaTheoId(id).orElse(null);
         if (h == null) throw ApiException.notFound("Không tìm thấy hóa đơn chờ. Có thể đã bị hủy ở cửa sổ khác.");
         if (h.getNhanVien() == null || !h.getNhanVien().getId().equals(nd.id())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Đây là hóa đơn chờ của nhân viên khác.");
@@ -400,11 +415,12 @@ public class HoaDonChoService {
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy dòng sản phẩm trong hóa đơn. Vui lòng tải lại trang."));
     }
 
-    private void truKho(SanPhamChiTiet c, int sl) {
-        if (spctRepo.truTonKho(c.getId(), sl) == 0) {
-            int con = spctRepo.findById(c.getId()).map(x -> x.getSoLuongTon() == null ? 0 : x.getSoLuongTon()).orElse(0);
-            throw new ApiException(HttpStatus.CONFLICT, con <= 0 ? "Sản phẩm " + c.getMaSpct() + " đã hết hàng."
-                    : "Sản phẩm " + c.getMaSpct() + " chỉ còn " + con + " trong kho.", "HET_HANG", Map.of("idBienThe", c.getId(), "tonKho", con));
+    private void truKho(HoaDon h, SanPhamChiTiet c, int sl) {
+        Integer idCn = kho().cuaHoaDon(h.getId());
+        if (!kho().tru(idCn, c.getId(), sl)) {
+            int con = kho().ton(idCn, c.getId());
+            throw new ApiException(HttpStatus.CONFLICT, con <= 0 ? "Sản phẩm " + c.getMaSpct() + " đã hết hàng" + kho().oDau(idCn) + "."
+                    : "Sản phẩm " + c.getMaSpct() + " chỉ còn " + con + " trong kho" + kho().oDau(idCn) + ".", "HET_HANG", Map.of("idBienThe", c.getId(), "tonKho", con));
         }
     }
 
@@ -439,12 +455,13 @@ public class HoaDonChoService {
         long tong = 0;
         int soLuong = 0;
         boolean coGiaDoi = false;
+        Integer idCn = kho().cuaHoaDon(h.getId());
         Set<Integer> daCoBienThe = new HashSet<>();
         List<LocalDateTime> thoiDiems = List.of(h.getNgayTao() != null ? h.getNgayTao() : bayGio(), bayGio());
         for (HoaDonChiTiet ct : chiTietRepo.findByHoaDon_IdOrderByIdAsc(h.getId())) {
             SanPhamChiTiet c = ct.getSanPhamChiTiet();
             boolean laDongDauBienThe = daCoBienThe.add(c.getId());
-            Map<String, Object> d = new LinkedHashMap<>(banHangService.bienTheDto(c, gia.phanTram(), gia.anh()));
+            Map<String, Object> d = new LinkedHashMap<>(banHangService.bienTheDto(c, gia.phanTram(), gia.anh(), 0));
             long donGia = long0(ct.getDonGia());
             long giaMoi = gia.cua(c);
             long giaHienTai = c.getGiaBan() == null ? donGia : c.getGiaBan();
@@ -474,7 +491,7 @@ public class HoaDonChoService {
             // Giá của biến thể ngay trước khi dòng này theo giá mới (chữ đỏ "giá cũ → giá mới"; dòng đầu của biến thể không hiện)
             d.put("giaTruocDoi", !laDongDauBienThe && nho != null && nho.donGia() == donGia ? nho.giaTruoc() : null);
             // Tồn kho đọc lại từ CSDL: lệnh trừ kho có điều kiện chạy bằng câu UPDATE nên bản ghi đang giữ có thể là số cũ
-            d.put("tonKho", spctRepo.findById(c.getId()).map(x -> x.getSoLuongTon() == null ? 0 : x.getSoLuongTon()).orElse(0));
+            d.put("tonKho", kho().ton(idCn, c.getId()));
             d.put("soLuong", ct.getSoLuong());
             d.put("thanhTien", long0(ct.getThanhTien()));
             items.add(d);

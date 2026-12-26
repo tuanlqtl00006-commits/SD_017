@@ -333,7 +333,7 @@ onMounted(async () => {
                   <div class="osv-row"><span>Nội dung</span><strong class="text-primary">{{ maHoaDon }}</strong></div>
                 </div>
                 <p class="osv-qr-note">
-                  {{ loaiThanhToan === 'MOMO' ? 'Mở ứng dụng Ví MoMo hoặc camera điện thoại quét mã QR. Sau khi xác nhận thanh toán, hệ thống sẽ tự động cập nhật đơn hàng.' : loaiThanhToan === 'VNPAY' ? 'Mở ứng dụng ngân hàng hoặc ví VNPAY quét mã VNPAY-QR để thanh toán. Hệ thống sẽ tự động xác nhận đơn ngay khi nhận được tiền.' : 'Mở app ngân hàng bất kỳ, quét mã QR; số tiền và nội dung sẽ tự điền. Hệ thống sẽ tự động xác nhận sau khi nhận được tiền.' }}
+                  {{ loaiThanhToan === 'MOMO' ? 'Mở ứng dụng Ví MoMo hoặc camera điện thoại quét mã QR. Sau khi xác nhận thanh toán, hệ thống sẽ tự động cập nhật đơn hàng.' : loaiThanhToan === 'VNPAY' ? 'Mở ứng dụng ngân hàng hoặc ví VNPAY quét mã QR để thanh toán. Hệ thống sẽ tự động xác nhận đơn ngay khi nhận được tiền.' : 'Mở app ngân hàng bất kỳ, quét mã QR; số tiền và nội dung sẽ tự điền. Hệ thống sẽ tự động xác nhận sau khi nhận được tiền.' }}
                 </p>
               </template>
               <div v-else-if="qrLoi" class="small text-danger py-3">

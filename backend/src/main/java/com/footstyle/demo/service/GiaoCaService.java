@@ -62,6 +62,21 @@ public class GiaoCaService {
 
     private Clock dongHo = Clock.systemDefaultZone();
 
+    /** Mỗi chi nhánh một két tiền và một ca đang mở. Nạp bằng setter; test dựng tay thì coi như chỉ có một chi nhánh. */
+    private KhoChiNhanh kho = KhoChiNhanh.motChiNhanh(null);
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setKho(KhoChiNhanh kho) {
+        this.kho = kho;
+    }
+
+    /** Ca đang mở của chi nhánh (null = chi nhánh chính). */
+    private Optional<GiaoCa> caDangMo(Integer idCn) {
+        if (!kho.nhieu()) return giaoCaRepo.findFirstByTrangThaiOrderByThoiGianNhanCaAsc(GiaoCa.DANG_TRONG_CA);
+        return giaoCaRepo.findByTrangThaiOrderByThoiGianNhanCaAsc(GiaoCa.DANG_TRONG_CA).stream()
+                .filter(g -> java.util.Objects.equals(kho.cuaCa(g.getId()), idCn)).findFirst();
+    }
+
     void datDongHo(Clock dongHo) {
         this.dongHo = dongHo;
     }
@@ -89,6 +104,7 @@ public class GiaoCaService {
     @Transactional(readOnly = true)
     public Map<String, Object> hienTai() {
         NguoiDung nd = XacThuc.nhanVien();
+        Integer idCn = kho.cuaNhanVien(nd.id());
         Map<String, Object> kq = new LinkedHashMap<>();
         // Quản lý (admin) có toàn quyền, không nhận ca / giao ca (chốt 04/11): kể cả còn ca cũ mở từ trước (vd GC143) cũng không coi là
         // đang trong ca, nên màn bán hàng không nhắc quản lý giao ca.
@@ -97,8 +113,8 @@ public class GiaoCaService {
         kq.put("laNguoiMoCa", mo.isPresent());
         kq.put("tongKet", mo.map(this::tongKet).orElse(null));
         // Chưa vào ca mà đang có ca của người khác mở thì chưa vào ca được (trang Vào ca báo trước); quản lý không cần vào ca
-        kq.put("caKhacDangMo", mo.isPresent() || nd.laQuanLy() ? null : giaoCaRepo.findFirstByTrangThaiOrderByThoiGianNhanCaAsc(GiaoCa.DANG_TRONG_CA).map(this::dto).orElse(null));
-        Optional<GiaoCa> truoc = caTruocChuaNhan();
+        kq.put("caKhacDangMo", mo.isPresent() || nd.laQuanLy() ? null : caDangMo(idCn).map(this::dto).orElse(null));
+        Optional<GiaoCa> truoc = caTruocChuaNhan(idCn);
         kq.put("goiYTienDauCa", truoc.map(g -> soTien(g.getTienBanGiao())).orElse(null));
         kq.put("nguoiBanGiao", truoc.map(g -> g.getNhanVien().getHoTen()).orElse(null));
         kq.put("thoiGianBanGiao", truoc.map(GiaoCa::getThoiGianKetCa).orElse(null));
@@ -146,13 +162,18 @@ public class GiaoCaService {
     @Transactional(readOnly = true)
     public GiaoCa caBanHang(NguoiDung nd) {
         if (!nd.laQuanLy()) return caDangMoBatBuoc(nd.id());
-        return giaoCaRepo.findFirstByTrangThaiOrderByThoiGianNhanCaAsc(GiaoCa.DANG_TRONG_CA)
+        return caDangMo(kho.cuaNhanVien(nd.id()))
                 .filter(gc -> gc.getThoiGianNhanCa() == null || !gc.getThoiGianNhanCa().toLocalDate().isBefore(bayGio().toLocalDate()))
                 .orElse(null);
     }
 
-    /** Lần giao ca gần nhất mà tiền bàn giao chưa có ca nào nhận (cửa hàng một két tiền: mỗi lần bàn giao chỉ cho một ca sau). */
-    private Optional<GiaoCa> caTruocChuaNhan() {
+    /** Lần giao ca gần nhất mà tiền bàn giao chưa có ca nào nhận (mỗi chi nhánh một két tiền: mỗi lần bàn giao chỉ cho một ca sau). */
+    private Optional<GiaoCa> caTruocChuaNhan(Integer idCn) {
+        if (kho.nhieu()) {
+            Integer id = kho.caGiaoGanNhat(idCn);
+            return id == null ? Optional.empty() : giaoCaRepo.findById(id)
+                    .filter(g -> g.getThoiGianKetCa() == null || !kho.coCaNhanTu(idCn, g.getThoiGianKetCa()));
+        }
         Optional<GiaoCa> truoc = giaoCaRepo.findFirstByTrangThaiOrderByThoiGianKetCaDescIdDesc(GiaoCa.DA_GIAO_CA);
         if (truoc.isPresent() && truoc.get().getThoiGianKetCa() != null
                 && giaoCaRepo.existsByThoiGianNhanCaGreaterThanEqual(truoc.get().getThoiGianKetCa())) {
@@ -174,8 +195,9 @@ if (nd.laQuanLy()) {
             throw new ApiException(HttpStatus.CONFLICT, "Bạn đang trong ca " + dangMo.get().getMaGiaoCa() + ", vui lòng giao ca trước khi nhận ca mới.",
                     "DANG_TRONG_CA", null);
         }
-        // Cửa hàng một két tiền: ca trước phải giao (hoặc quản lý đóng ca hộ) thì ca sau mới vào được
-        Optional<GiaoCa> caKhac = giaoCaRepo.findFirstByTrangThaiOrderByThoiGianNhanCaAsc(GiaoCa.DANG_TRONG_CA);
+        // Mỗi chi nhánh một két tiền: ca trước phải giao (hoặc quản lý đóng ca hộ) thì ca sau mới vào được
+        Integer idCn = kho.cuaNhanVien(nd.id());
+        Optional<GiaoCa> caKhac = caDangMo(idCn);
         if (caKhac.isPresent()) {
             GiaoCa k = caKhac.get();
             throw new ApiException(HttpStatus.CONFLICT, "Ca " + k.getMaGiaoCa() + " của " + k.getNhanVien().getHoTen() + " (nhận lúc "
@@ -190,7 +212,7 @@ if (nd.laQuanLy()) {
         kiemTraTien(tien, "tienDauCa", "tiền đầu ca", loi);
         String ghiChu = gon(req == null ? null : req.ghiChu());
         if (ghiChu != null && ghiChu.length() > 500) loi.them("ghiChu", "Ghi chú tối đa 500 ký tự.");
-        Optional<GiaoCa> caTruoc = caTruocChuaNhan();
+        Optional<GiaoCa> caTruoc = caTruocChuaNhan(idCn);
         BigDecimal goiY = caTruoc.map(g -> soTien(g.getTienBanGiao())).orElse(null);
         if (!loi.co("tienDauCa") && goiY != null && tien.compareTo(goiY) != 0 && ghiChu == null) {
             loi.them("ghiChu", "Tiền đầu ca khác tiền ca trước bàn giao (" + dinhDangTien(goiY) + "). Vui lòng ghi lý do.");
@@ -251,6 +273,7 @@ if (nd.laQuanLy()) {
             // 2 tab cùng bấm nhận ca: chỉ mục ux_giao_ca_dang_mo chặn ca thứ hai
             throw new ApiException(HttpStatus.CONFLICT, "Bạn vừa nhận ca ở một cửa sổ khác. Vui lòng tải lại trang.", "DANG_TRONG_CA", null);
         }
+        kho.ganCa(gc.getId(), idCn);
         return dto(gc);
     }
 
@@ -441,9 +464,13 @@ if (nd.laQuanLy()) {
                 : giaoCaRepo.findByNhanVienIdAndThoiGianNhanCaBetweenOrderByThoiGianNhanCaDesc(loc, a, b);
         // Mọi ca nhận từ đầu khoảng trở đi (kể cả của người khác / sau khoảng lọc) để tìm ca nối tiếp; một câu truy vấn cho cả danh sách
         List<GiaoCa> tangDan = ds.isEmpty() ? List.of() : caNhanTuLuc(a);
+        Map<Integer, Integer> cn = kho.caTheoChiNhanh();
+        Map<Integer, String> ten = kho.nhieu() ? kho.tatCaTen() : new java.util.HashMap<>();
+        Integer chinh = kho.idChinh();
         return ds.stream().map(g -> {
             Map<String, Object> m = dto(g);
-            m.put("caSau", caSau(g, tangDan));
+            m.put("tenChiNhanh", ten.get(cn.getOrDefault(g.getId(), chinh)));
+            m.put("caSau", caSau(g, cungKet(tangDan, g, cn)));
             return m;
         }).toList();
     }
@@ -453,6 +480,12 @@ if (nd.laQuanLy()) {
         List<GiaoCa> ds = new ArrayList<>(giaoCaRepo.findByThoiGianNhanCaBetweenOrderByThoiGianNhanCaDesc(luc, bayGio().plusYears(1)));
         ds.sort(Comparator.comparing(GiaoCa::getThoiGianNhanCa).thenComparing(GiaoCa::getId));
         return ds;
+    }
+
+    /** Các ca dùng chung két tiền (cùng chi nhánh) với ca này. */
+    private static List<GiaoCa> cungKet(List<GiaoCa> ds, GiaoCa gc, Map<Integer, Integer> chiNhanh) {
+        Integer cn = chiNhanh.get(gc.getId());
+        return chiNhanh.isEmpty() ? ds : ds.stream().filter(g -> java.util.Objects.equals(chiNhanh.get(g.getId()), cn)).toList();
     }
 
     /**
@@ -490,7 +523,7 @@ if (nd.laQuanLy()) {
         Integer toi = XacThuc.nhanVien().id();
         List<Map<String, Object>> kq = new ArrayList<>();
         for (NhanVien n : nhanVienRepo.findByTrangThaiOrderByHoTenAsc(NhanVien.HOAT_DONG)) {
-            if (n.getId().equals(toi)) continue;
+            if (n.getId().equals(toi) || !kho.cungChiNhanh(n.getId(), toi)) continue;
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", n.getId());
             m.put("maNhanVien", n.getMaNhanVien());
@@ -505,7 +538,8 @@ if (nd.laQuanLy()) {
     Map<String, Object> chiTietDto(GiaoCa gc) {
         Map<String, Object> m = dto(gc);
         if (Integer.valueOf(GiaoCa.DANG_TRONG_CA).equals(gc.getTrangThai())) m.put("tongKet", tongKet(gc));
-        m.put("caSau", gc.getThoiGianKetCa() == null ? null : caSau(gc, caNhanTuLuc(gc.getThoiGianKetCa())));
+        m.put("caSau", gc.getThoiGianKetCa() == null ? null : caSau(gc, cungKet(caNhanTuLuc(gc.getThoiGianKetCa()), gc, kho.caTheoChiNhanh())));
+        m.put("tenChiNhanh", kho.nhieu() ? kho.ten(kho.cuaCa(gc.getId())) : null);
         Map<Integer, String> tenPt = new HashMap<>();
         for (PhuongThucThanhToan pt : phuongThucRepo.findAll()) tenPt.put(pt.getId(), pt.getTenPhuongThuc());
         List<Map<String, Object>> hds = new ArrayList<>();

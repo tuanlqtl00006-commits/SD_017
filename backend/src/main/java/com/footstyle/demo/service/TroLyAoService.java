@@ -31,7 +31,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Trợ lý ảo (Chat AI) trả lời khách TỪ DỮ LIỆU THẬT của cửa hàng, KHÔNG gọi dịch vụ AI bên ngoài (không cần API key, không tốn phí).
+ * Trợ lý ảo (Chat AI) trả lời khách TỪ DỮ LIỆU THẬT của cửa hàng theo luật viết sẵn. Có khóa Claude API thì {@link TroLyAiService} trả lời
+ * trước, lớp này lo các câu cần chính xác (tra đơn, chuyển nhân viên, nút gợi ý) và trả lời thay khi Claude lỗi hoặc chưa có khóa.
  * Hiểu tiếng Việt có dấu hoặc không dấu. Nhận biết theo thứ tự:
  *  1. muốn gặp nhân viên -> chuyển cho nhân viên;
  *  2. tra cứu đơn (mã HDxx + SĐT đúng của đơn, không lộ đơn của người khác);
@@ -116,6 +117,13 @@ public class TroLyAoService {
         this.hoaDonChiTietRepo = hoaDonChiTietRepo;
     }
 
+    private TroLyClaude claude;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setClaude(TroLyClaude claude) {
+        this.claude = claude;
+    }
+
     /** Số ngày tính "bán chạy", khớp CuaHangService.BAN_CHAY_SO_NGAY (trang chủ). */
     static final int BAN_CHAY_SO_NGAY = 30;
 
@@ -148,15 +156,87 @@ public class TroLyAoService {
                 + "• Xem khuyến mãi, mã giảm giá đang có\n"
                 + "• Tư vấn về đơn hàng đã đặt (bấm \"Tư vấn đơn hàng đã đặt\" để chọn đơn, hoặc gửi mã đơn, vd: HD12)\n"
                 + "• Giải đáp giao hàng, đổi trả, thanh toán\n"
-                + "Cần nói chuyện với nhân viên thì bấm \"Gặp nhân viên\" nhé.", false, GOI_Y_MAC_DINH);
+                + "Cần nói chuyện với nhân viên thì bấm \"Gặp nhân viên\" nhé."
+                + (claude != null && claude.bat() ? "\nCâu trả lời do AI soạn từ dữ liệu cửa hàng, bạn đừng gửi mật khẩu hay số thẻ ở đây." : ""),
+                false, GOI_Y_MAC_DINH);
+    }
+
+    /* ===================== Phần dùng chung với Claude ===================== */
+
+    /** Chữ trên các nút gợi ý: đã có câu trả lời đúng sẵn, không cần hỏi Claude. */
+    private static final Set<String> NUT_GOI_Y = java.util.stream.Stream.concat(GOI_Y_MAC_DINH.stream(), java.util.stream.Stream.of(GOI_Y_CHON_DON,
+            "Vợt đang giảm giá", "Giờ mở cửa", "Địa chỉ cửa hàng", "Hủy / đổi đơn", "Vợt cho người mới")).map(TroLyAoService::chuanHoa)
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+
+    private static String chuanHoa(String s) {
+        return " " + BanHangService.boDau(s).replaceAll("[^a-z0-9.,/\\- ]", " ").replaceAll("\\s+", " ").trim() + " ";
+    }
+
+    private static boolean muonGapNhanVien(String t) {
+        return coMot(t, "nhan vien", "tu van vien", "nguoi that", "gap nguoi", "noi chuyen voi nguoi", "goi lai cho toi", "tu van truc tiep");
+    }
+
+    /** Câu luôn trả lời theo luật: trống, đòi gặp nhân viên, có mã đơn (dữ liệu riêng của khách), bấm nút gợi ý. */
+    static boolean nenTheoLuat(String cauHoi) {
+        String t = chuanHoa(cauHoi);
+        return t.isBlank() || muonGapNhanVien(t) || MA_DON.matcher(t).find() || NUT_GOI_Y.contains(t);
+    }
+
+    /** Dữ liệu gửi kèm câu hỏi cho Claude; idConHang: sản phẩm còn hàng, được phép hiện thẻ. */
+    record DuLieu(String tenCuaHang, String noiDung, Set<Integer> idConHang) {
+    }
+
+    /**
+     * Toàn bộ sản phẩm đang bán (giá sau đợt giảm), khuyến mãi công khai và chính sách, viết thành chữ. Không có thông tin khách, đơn hàng,
+     * phiếu cá nhân, số tồn cụ thể (chỉ còn hàng / sắp hết / hết). Thứ tự cố định để phần này giống nhau giữa các câu hỏi.
+     */
+    @Transactional(readOnly = true)
+    public DuLieu duLieuChoAi() {
+        Map<Long, Double> giam = giamGiaService.phanTramTheoBienThe(LocalDateTime.now(dongHo));
+        Set<Integer> conHang = new LinkedHashSet<>();
+        Map<Integer, String> ten = new LinkedHashMap<>();
+        StringBuilder sb = new StringBuilder("## Sản phẩm đang bán\n");
+        for (List<SanPhamChiTiet> nhom : new java.util.TreeMap<>(nhomDangBan()).values()) {
+            SanPham sp = nhom.get(0).getSanPham();
+            ten.put(sp.getId(), sp.getTenSanPham());
+            sb.append('[').append(sp.getId()).append("] ").append(sp.getTenSanPham());
+            if (sp.getThuongHieu() != null) sb.append(" | hãng ").append(sp.getThuongHieu().getTen());
+            if (sp.getDanhMuc() != null) sb.append(" | ").append(sp.getDanhMuc().getTen());
+            if (sp.getDiemCanBang() != null && !NhomDanhMuc.laKhongApDung(sp.getDiemCanBang().getTen())) sb.append(" | ").append(sp.getDiemCanBang().getTen());
+            if (sp.getDoCung() != null && !NhomDanhMuc.laKhongApDung(sp.getDoCung().getTen())) sb.append(" | độ cứng: ").append(sp.getDoCung().getTen());
+            sb.append('\n');
+            nhom.stream().sorted(Comparator.comparing(SanPhamChiTiet::getId)).forEach(c -> {
+                double pt = giam.getOrDefault(c.getId().longValue(), 0.0);
+                long goc = c.getGiaBan() == null ? 0 : c.getGiaBan();
+                int ton = c.getSoLuongTon() == null ? 0 : c.getSoLuongTon();
+                if (ton > 0) conHang.add(sp.getId());
+                String pl = BanHangService.phanLoai(c);
+                sb.append("- ").append(pl.isBlank() ? c.getMaSpct() : pl).append(": ").append(tien(PhieuApDung.giaSauDot(goc, pt)));
+                if (pt > 0) sb.append(" (đang giảm ").append(phanTram(pt)).append(", giá gốc ").append(tien(goc)).append(')');
+                sb.append(ton <= 0 ? ", hết hàng" : ton <= 3 ? ", sắp hết" : ", còn hàng").append('\n');
+            });
+            if (sp.getMoTa() != null && !sp.getMoTa().isBlank()) {
+                String moTa = sp.getMoTa().trim().replaceAll("\\s+", " ");
+                sb.append("  Mô tả: ").append(moTa.length() > 300 ? moTa.substring(0, 300) + "…" : moTa).append('\n');
+            }
+        }
+        if (hoaDonChiTietRepo != null) {
+            List<String> chay = soLuongDaBan().entrySet().stream().filter(e -> ten.containsKey(e.getKey()))
+                    .sorted(Map.Entry.<Integer, Long>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey())).limit(8)
+                    .map(e -> "[" + e.getKey() + "] " + ten.get(e.getKey())).toList();
+            if (!chay.isEmpty()) sb.append("\n## Bán chạy nhất ").append(BAN_CHAY_SO_NGAY).append(" ngày qua, nhiều nhất trước\n").append(String.join("\n", chay)).append('\n');
+        }
+        sb.append("\n## Khuyến mãi\n").append(khuyenMai().noiDung()).append("\n\n## Thông tin và chính sách của cửa hàng\n");
+        for (String t : List.of(" dia chi ", " giao hang ", " huy don ", " thanh toan ", " cang day ")) sb.append(cauHoiThuongGap(t).noiDung()).append("\n\n");
+        return new DuLieu(tenCuaHang, sb.toString().trim(), conHang);
     }
 
     @Transactional(readOnly = true)
     public TraLoi traLoi(String cauHoi, NguCanh nc) {
-        String t = " " + BanHangService.boDau(cauHoi).replaceAll("[^a-z0-9.,/\\- ]", " ").replaceAll("\\s+", " ").trim() + " ";
+        String t = chuanHoa(cauHoi);
         if (t.isBlank()) return new TraLoi("Bạn cần mình giúp gì ạ?", false, GOI_Y_MAC_DINH);
 
-        if (coMot(t, "nhan vien", "tu van vien", "nguoi that", "gap nguoi", "noi chuyen voi nguoi", "goi lai cho toi", "tu van truc tiep")) {
+        if (muonGapNhanVien(t)) {
             return new TraLoi("Mình đã chuyển cuộc trò chuyện cho nhân viên. Bạn vui lòng đợi trong giây lát, nhân viên sẽ trả lời ngay tại đây.",
                     true, List.of());
         }
@@ -300,12 +380,12 @@ public class TroLyAoService {
         }
         if (coMot(t, "thanh toan", "chuyen khoan", " cod ", "tra gop", "the ngan hang", "vnpay", "momo", " qr ")) {
             return new TraLoi("Hình thức thanh toán:\n"
-                    + "• Đặt online: thanh toán khi nhận hàng (COD), chuyển khoản VietQR (quét mã ở trang đặt hàng thành công, có 5 phút để quét), ví MoMo, VNPay\n"
+                    + "• Đặt online: thanh toán khi nhận hàng (COD), chuyển khoản VietQR (quét mã ở trang đặt hàng thành công, có 5 phút để quét, quá hạn chưa trả thì đơn tự hủy); chọn MoMo, VNPay cũng quét mã VietQR này\n"
                     + "• Mua tại cửa hàng: tiền mặt, chuyển khoản, hoặc kết hợp cả hai", false, GOI_Y_MAC_DINH);
         }
         if (coMot(t, "cang day", "cang cuoc", "dan vot", "bao nhieu kg", "may kg", "luc cang")) {
             return new TraLoi("Gợi ý mức căng dây:\n• Người mới chơi: 9 - 10 kg\n• Chơi phong trào: 10 - 11 kg\n• Chơi lâu năm / thi đấu: 11 - 13 kg\n"
-                    + "Căng càng cao cầu đi càng chính xác nhưng cần lực tay tốt hơn. Cửa hàng nhận đan vợt tại quầy.", false, List.of("Vợt cho người mới"));
+                    + "Căng càng cao cầu đi càng chính xác nhưng cần lực tay tốt hơn.", false, List.of("Vợt cho người mới"));
         }
         return null;
     }

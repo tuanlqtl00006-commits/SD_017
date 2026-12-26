@@ -6,7 +6,7 @@
 //  - Thanh toán: COD và chuyển khoản VietQR khi đặt online; tiền mặt / chuyển khoản / kết hợp khi mua tại cửa hàng;
 //  - Khách tự hủy đơn khi đơn còn "Chờ xác nhận" (KhachTaiKhoanController PUT /khach/don-hang/{ma}/huy);
 //  - Khách tự đổi người nhận / SĐT / địa chỉ 1 lần trước khi giao cho đơn vị vận chuyển (PUT /khach/don-hang/{ma}/sua-giao-hang);
-//  - Đơn chuyển khoản: hạn 5 phút, quá hạn đổi sang COD; xác nhận đơn khi đã nhận đủ tiền (HoaDonService).
+//  - Đơn chuyển khoản: hạn 5 phút, quá hạn chưa trả thì đơn tự hủy (CuaHangService.tuHuyDonQuaHanThanhToan); xác nhận đơn khi đã nhận đủ tiền (HoaDonService).
 import { nextTick, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { dungCaiDatVanChuyen } from '../../services/caiDatVanChuyen'
@@ -90,7 +90,7 @@ watch(() => route.hash, (h) => nextTick(() => cuonToi(h?.slice(1))))
                   <ul class="cs-ds mb-0">
                     <li><strong>Thanh toán khi nhận hàng (COD)</strong>: trả tiền mặt cho nhân viên giao hàng.</li>
                     <li><strong>Chuyển khoản VietQR</strong>: quét mã QR ở trang đặt hàng thành công, số tiền và nội dung tự điền. Cửa hàng xác nhận đơn sau khi nhận được tiền.</li>
-                    <li>Chuyển khoản có <strong>5 phút</strong> để quét mã; quá hạn chưa trả thì bạn đổi được sang COD.</li>
+                    <li>Chuyển khoản có <strong>5 phút</strong> để quét mã; quá hạn chưa trả thì đơn tự động hủy.</li>
                   </ul>
                 </div>
               </div>

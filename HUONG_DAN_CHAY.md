@@ -1,7 +1,7 @@
 # Chạy project FootStyle (GĐ3: đăng nhập / phân quyền, bán tại quầy, giao ca, bán hàng online, chat, thống kê + các trang quản lý GĐ2)
 
 > **Cập nhật 21/11/2026 — dữ liệu đầy đủ giống máy Tuấn:** `database/SD_17_du_lieu_day_du.sql` chứa TOÀN BỘ CSDL đang dùng
-> (35 bảng: 48 vợt, 98 biến thể, 425 hóa đơn, 144 ca, 15 đợt giảm giá — đợt đang / sắp chạy giảm 25–30%, phiếu, khách, chat...).
+> (42 bảng: 48 vợt, 98 biến thể, 425 hóa đơn, 144 ca, 15 đợt giảm giá — đợt đang / sắp chạy giảm 25–30%, phiếu, khách, chat...).
 > File **xóa hết bảng cũ** trong database `shop_cau_long_footstyle` rồi tạo lại y hệt, nên sao lưu trước nếu cần giữ dữ liệu của mình.
 > Chạy một lệnh (phải có `-I` và `-f 65001` để chữ tiếng Việt đúng):
 > ```

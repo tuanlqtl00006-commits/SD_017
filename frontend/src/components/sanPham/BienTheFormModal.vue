@@ -177,6 +177,8 @@ function submit() {
     ma: String(form.ma).trim().toUpperCase(),
     giaBan: Number(form.giaBan),
     soLuongTon: Number(form.soLuongTon),
+    // Tồn lúc mở form: máy chủ so lại để không ghi đè số vừa bán ở quầy / web
+    soLuongTonCu: isEdit.value ? (props.item?.soLuongTon ?? 0) : null,
   })
 }
 

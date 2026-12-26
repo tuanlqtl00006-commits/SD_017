@@ -151,6 +151,7 @@ public class SchemaUpgradeRunner implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         java.util.List<String> tatCa = new java.util.ArrayList<>(LENH);
         tatCa.addAll(SchemaGiaiDoan3.LENH); // giai đoạn 3: ca làm việc, lịch làm việc, giao ca, chat (sau các lệnh cũ)
+        tatCa.addAll(SchemaChiNhanh.LENH); // nhiều chi nhánh (chỉ thêm bảng)
         for (String sql : tatCa) {
             try {
                 // Lệnh INSERT cần QUOTED_IDENTIFIER ON khi bảng có chỉ mục lọc; JDBC mặc định đã bật.

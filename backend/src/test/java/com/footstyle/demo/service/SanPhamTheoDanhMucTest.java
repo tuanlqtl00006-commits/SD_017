@@ -251,6 +251,20 @@ class SanPhamTheoDanhMucTest {
     }
 
     @Test
+    void formSuaMoTuTruoc_hangDaBanBot_khongGhiDeTonKho() {
+        SanPhamResponse vot = sanPhamService.them(sp("Astrox 99", VOT, THAT, THAT, List.of(bt(1, THAT, THAT))));
+        Integer idBt = bienThes.get(0).getId();
+        bienThes.get(0).setSoLuongTon(7); // form mở lúc còn 10, sau đó quầy bán 3
+        bienTheService.sua(idBt, new BienTheRequest(vot.id(), 1, THAT, THAT, null, 600_000L, 10, null, 10));
+        assertEquals(7, bienThes.get(0).getSoLuongTon(), "chỉ sửa giá thì giữ tồn hiện tại");
+        assertEquals(600_000L, bienThes.get(0).getGiaBan());
+        assertTrue(loi(() -> bienTheService.sua(idBt, new BienTheRequest(vot.id(), 1, THAT, THAT, null, 600_000L, 20, null, 10))).contains("từ 10 thành 7"));
+        assertEquals(7, bienThes.get(0).getSoLuongTon());
+        bienTheService.sua(idBt, new BienTheRequest(vot.id(), 1, THAT, THAT, null, 600_000L, 20, null, 7));
+        assertEquals(20, bienThes.get(0).getSoLuongTon());
+    }
+
+    @Test
     void giaBanVaTonKhoBien() {
         SanPhamResponse pk = sanPhamService.them(sp("Quấn cán", PHU_KIEN, KAD, KAD, null));
         assertTrue(loi(() -> bienTheService.them(new BienTheRequest(pk.id(), 1, KAD, KAD, "SP01-DEN", 999L, 1, null))).contains("1.000"));

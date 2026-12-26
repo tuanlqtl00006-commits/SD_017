@@ -84,6 +84,12 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Claude API cho trợ lý AI (TroLyClaude) -->
+        <dependency>
+            <groupId>com.anthropic</groupId>
+            <artifactId>anthropic-java</artifactId>
+            <version>3.24.0</version>
+        </dependency>
     </dependencies>
 
     <build>
@@ -98,6 +104,11 @@
                 <configuration>
                     <!-- Test chạy trên JDK mới hơn bản Byte Buddy biết thì vẫn chạy (xem BackendApplication.choPhepJdkMoiHon) -->
                     <argLine>-Dnet.bytebuddy.experimental=true</argLine>
+                    <!-- Test không bao giờ dùng khóa Claude thật trong claude.properties (không gọi ra ngoài, không tốn tiền) -->
+                    <systemPropertyVariables>
+                        <app.ai.khoa></app.ai.khoa>
+                        <app.ghn.token></app.ghn.token>
+                    </systemPropertyVariables>
                 </configuration>
             </plugin>
             <plugin>

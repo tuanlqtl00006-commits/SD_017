@@ -4,6 +4,7 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { formatMoney } from '../../utils/format'
+import NutLuuSanPham from './NutLuuSanPham.vue'
 
 const props = defineProps({
   sp: { type: Object, required: true },
@@ -28,6 +29,7 @@ function moChiTiet() {
     <div class="tsp-anh">
       <span v-if="giam > 0" class="tsp-giam">-{{ giam }}%</span>
       <span v-if="hang" class="tsp-hang">#{{ hang }}</span>
+      <NutLuuSanPham :sp="sp" class="tsp-luu" :class="{ 'co-hang': hang }" />
       <img v-if="anh" :src="anh" :alt="sp.ten" loading="lazy" />
       <i v-else class="bi bi-image tsp-khong-anh" aria-hidden="true"></i>
       <span class="tsp-xem">Xem chi tiết <i class="bi bi-arrow-right"></i></span>
@@ -111,6 +113,15 @@ function moChiTiet() {
   color: #0f172a;
   background: #fff;
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+.tsp-luu {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+}
+.tsp-luu.co-hang {
+  top: 44px;
 }
 .tsp-xem {
   position: absolute;

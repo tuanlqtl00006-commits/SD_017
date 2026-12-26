@@ -19,10 +19,10 @@ const BIEN_THE = [
   bt(21, 2, 1, 92, 93, 150000),
 ]
 
-async function montar() {
+async function montar(duong = '/dot-giam-gia/them') {
   mock = mockApi({ get: (url) => (url === '/bien-the-san-pham' ? BIEN_THE : url === '/thuoc-tinh/trong-luong' ? TL : url === '/dot-giam-gia/ma-moi' ? { ma: 'DGG09' } : undefined) })
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/dot-giam-gia', component: { template: '<div/>' } }, { path: '/dot-giam-gia/them', component: { template: '<div/>' } }] })
-  router.push('/dot-giam-gia/them'); await router.isReady()
+  router.push(duong); await router.isReady()
   const Comp = (await import('../src/components/dotGiamGia/DotGiamGiaFormPage.vue')).default
   const w = mount(Comp, { global: { plugins: [router] }, attachTo: document.body })
   await flushPromises()
@@ -43,6 +43,13 @@ describe('Giá sau giảm (dùng chung cho danh sách sản phẩm, biến thể
 })
 
 describe('Thêm đợt giảm giá: chọn sản phẩm + bảng biến thể đã chọn', () => {
+  it('mở từ Gợi ý nhập hàng: chọn sẵn đúng biến thể trên đường dẫn, bỏ id không có', async () => {
+    const { w } = await montar('/dot-giam-gia/them?bienThe=11,14,999')
+    expect(w.findAll('.dgg-chosen-row').length).toBe(2)
+    expect(w.text()).toContain('Đã chọn 1 sản phẩm (2 biến thể)')
+    w.unmount()
+  })
+
   it('tích 1 sản phẩm thì chọn hết 4 biến thể, hiện số lượng sản phẩm / biến thể và trạng thái dự kiến', async () => {
     const { w } = await montar()
     expect(w.findAll('.dgg-search select').length).toBe(0) // chỉ một ô tìm kiếm

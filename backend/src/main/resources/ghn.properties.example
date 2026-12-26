@@ -1,0 +1,25 @@
+# =====================================================================
+#  GIAO HÀNG NHANH (GHN): gửi đơn sang GHN, đơn tự đổi trạng thái theo GHN
+#  File này tự được nạp khi chạy backend. SAU KHI SỬA PHẢI CHẠY LẠI BACKEND.
+#
+#   1) Đăng ký tài khoản, tạo cửa hàng (điền đúng địa chỉ lấy hàng) và lấy Token API, ShopId:
+#        - để THỬ (đơn giả, không có người tới lấy hàng): https://developer.ghn.dev
+#        - để giao THẬT (GHN tới lấy hàng và tính phí):   https://developer.ghn.vn
+#   2) Chép file này thành ghn.properties (cùng thư mục), điền token và ShopId.
+#   3) Giao thật thì đổi app.ghn.url sang https://online-gateway.ghn.vn
+#
+#  CHÚ Ý: token là tài khoản GHN của bạn. ghn.properties đã có trong .gitignore, KHÔNG đẩy lên GitHub.
+# =====================================================================
+app.ghn.token=${GHN_TOKEN:}
+app.ghn.shop-id=${GHN_SHOP_ID:}
+app.ghn.url=https://dev-online-gateway.ghn.vn
+
+# Gói hàng gửi GHN: hệ thống chưa lưu cân nặng từng sản phẩm nên đây là số ước lượng cho hộp vợt, chỉnh theo hộp thật
+# gram mỗi món
+app.ghn.can-nang-moi-mon=500
+# cm
+app.ghn.dai=70
+app.ghn.rong=25
+app.ghn.cao=10
+# KHONGCHOXEMHANG | CHOXEMHANGKHONGTHU | CHOTHUHANG
+app.ghn.xem-hang=CHOXEMHANGKHONGTHU

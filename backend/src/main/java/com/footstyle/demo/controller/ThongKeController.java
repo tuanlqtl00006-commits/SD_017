@@ -1,5 +1,8 @@
 package com.footstyle.demo.controller;
 
+import com.footstyle.demo.service.GoiYNhapHangService;
+import com.footstyle.demo.service.HieuQuaPhieuService;
+import com.footstyle.demo.service.KhachLauChuaMuaService;
 import com.footstyle.demo.service.ThongKeService;
 import com.footstyle.demo.service.ThongKeSoSanhService;
 import java.time.LocalDate;
@@ -19,8 +22,15 @@ public class ThongKeController {
 
     private final ThongKeService service;
     private final ThongKeSoSanhService soSanh;
+    private final GoiYNhapHangService nhapHang;
+    private final KhachLauChuaMuaService khachLau;
+    private final HieuQuaPhieuService hieuQuaPhieu;
 
-    public ThongKeController(ThongKeService service, ThongKeSoSanhService soSanh) {
+    public ThongKeController(ThongKeService service, ThongKeSoSanhService soSanh, GoiYNhapHangService nhapHang,
+                              KhachLauChuaMuaService khachLau, HieuQuaPhieuService hieuQuaPhieu) {
+        this.hieuQuaPhieu = hieuQuaPhieu;
+        this.khachLau = khachLau;
+        this.nhapHang = nhapHang;
         this.service = service;
         this.soSanh = soSanh;
     }
@@ -28,8 +38,27 @@ public class ThongKeController {
     @GetMapping
     public Map<String, Object> tongHop(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tuNgay,
                                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate denNgay,
-                                       @RequestParam(required = false) Integer nguong) {
-        return service.tongHop(tuNgay, denNgay, nguong);
+                                       @RequestParam(required = false) Integer nguong,
+                                       @RequestParam(required = false) Integer idChiNhanh) {
+        return service.tongHop(tuNgay, denNgay, nguong, idChiNhanh);
+    }
+
+    /** Gợi ý nhập hàng: tính từ số bán trong soNgay ngày gần nhất, đề xuất nhập đủ bán duTru ngày. */
+    @GetMapping("/goi-y-nhap-hang")
+    public Map<String, Object> goiYNhapHang(@RequestParam(required = false) Integer soNgay, @RequestParam(required = false) Integer duTru) {
+        return nhapHang.goiY(soNgay, duTru);
+    }
+
+    /** Khách từng mua nhưng đã soNgay ngày chưa mua lại (mặc định 90). */
+    @GetMapping("/khach-lau-chua-mua")
+    public Map<String, Object> khachLauChuaMua(@RequestParam(required = false) Integer soNgay) {
+        return khachLau.danhSach(soNgay);
+    }
+
+    /** Từng phiếu giảm giá mang về bao nhiêu đơn, doanh thu; bỏ trống soNgay = từ trước tới nay. */
+    @GetMapping("/hieu-qua-phieu")
+    public Map<String, Object> hieuQuaPhieu(@RequestParam(required = false) Integer soNgay) {
+        return hieuQuaPhieu.hieuQua(soNgay);
     }
 
     /** So sánh theo tháng / quý / năm: kieu = THANG | QUY | NAM, ky = 2026-10 | 2026-Q4 | 2026 (bỏ trống = kỳ hiện tại). */

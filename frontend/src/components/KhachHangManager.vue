@@ -15,6 +15,9 @@ import { khachHangService } from '../services/khachHangService'
 import { GIOI_TINH_KHACH, TRANG_THAI_KHACH, nhanGioiTinhKhach } from '../constants/khachHang'
 import { usePagination } from '../composables/usePagination'
 import { useToast } from '../composables/useToast'
+import { useAuth } from '../composables/useAuth'
+import { useHangThanhVien } from '../composables/useHangThanhVien'
+import HangPill from './common/HangPill.vue'
 import { useAutoRefresh } from '../composables/useAutoRefresh'
 import { formatDate, todayIso } from '../utils/format'
 import { ghepDiaChi } from '../utils/diaChi'
@@ -24,6 +27,11 @@ import { ngayTuApi } from '../utils/ngay'
 
 const toast = useToast()
 const router = useRouter()
+const { laQuanLy } = useAuth()
+
+// Hạng thành viên: cột / bộ lọc chỉ hiện khi quản lý đang bật
+const { bat: coHang, tai: taiHang, hangCua } = useHangThanhVien()
+const soCot = computed(() => (coHang.value ? 11 : 10))
 
 const list = ref([])
 const loading = ref(false)
@@ -39,7 +47,14 @@ const dsTrangThaiLoc = [
   { value: '1', label: TRANG_THAI_KHACH[1].label },
   { value: '0', label: TRANG_THAI_KHACH[0].label },
 ]
-const defaultFilters = () => ({ keyword: '', gioiTinh: '', trangThai: '' })
+const dsHangLoc = [
+  { value: '', label: 'Tất cả hạng' },
+  { value: 'THANH_VIEN', label: 'Thành viên' },
+  { value: 'BAC', label: 'Bạc' },
+  { value: 'VANG', label: 'Vàng' },
+  { value: 'KIMCUONG', label: 'Kim cương' },
+]
+const defaultFilters = () => ({ keyword: '', gioiTinh: '', trangThai: '', hang: '' })
 const filters = reactive(defaultFilters())
 const resetFilters = () => Object.assign(filters, defaultFilters())
 
@@ -49,6 +64,7 @@ const filtered = computed(() =>
     if (f.keyword && !matchesWords([k.maKhachHang, k.hoTen, k.email, k.sdt].join(' '), f.keyword)) return false
     if (f.gioiTinh !== '' && String(k.gioiTinh) !== f.gioiTinh) return false
     if (f.trangThai !== '' && String(k.trangThai) !== f.trangThai) return false
+    if (coHang.value && f.hang !== '' && hangCua(k.id).maHang !== f.hang) return false
     return true
   }),
 )
@@ -64,6 +80,7 @@ let loadSeq = 0
 async function load(showLoading = true, quiet = false) {
   const seq = ++loadSeq
   if (showLoading) loading.value = true
+  taiHang()
   try {
     const ds = await khachHangService.getAll()
     if (seq === loadSeq) list.value = ds
@@ -74,7 +91,7 @@ async function load(showLoading = true, quiet = false) {
   }
 }
 onMounted(load)
-useAutoRefresh(() => load(false, true), 3000, { chuDe: ['khach-hang', 'hoa-don'] })
+useAutoRefresh(() => load(false, true), 3000, { chuDe: ['khach-hang', 'hoa-don', 'cai-dat'] })
 
 /* ----- Địa chỉ mặc định hiển thị ở bảng ----- */
 function diaChiMacDinh(k) {
@@ -112,6 +129,12 @@ function exportFile() {
       { header: 'Giới tính', key: 'gioiTinh', width: 10 },
       { header: 'Tên người nhận', key: 'nguoiNhan', width: 24 },
       { header: 'Địa chỉ', key: 'diaChi', width: 50 },
+      ...(coHang.value
+        ? [
+            { header: 'Hạng thành viên', key: 'hang', width: 16 },
+            { header: 'Điểm', key: 'diem', width: 10 },
+          ]
+        : []),
       { header: 'Trạng thái', key: 'trangThai', width: 16 },
     ],
     rows: filtered.value.map((k, i) => ({
@@ -124,6 +147,7 @@ function exportFile() {
       gioiTinh: nhanGioiTinhKhach(k.gioiTinh),
       nguoiNhan: tenNguoiNhan(k),
       diaChi: diaChiChu(k),
+      ...(coHang.value ? { hang: hangCua(k.id).tenHang, diem: hangCua(k.id).diem } : {}),
       trangThai: (TRANG_THAI_KHACH[k.trangThai] ?? TRANG_THAI_KHACH[1]).label,
     })),
   })
@@ -204,11 +228,19 @@ async function confirmToggle() {
           <label class="ad-label" for="kh-loc-trang-thai">Trạng thái</label>
           <Select2 id="kh-loc-trang-thai" v-model="filters.trangThai" :options="dsTrangThaiLoc" :min-search="99" class="ad-control" />
         </div>
+
+        <div v-if="coHang">
+          <label class="ad-label" for="kh-loc-hang">Hạng thành viên</label>
+          <Select2 id="kh-loc-hang" v-model="filters.hang" :options="dsHangLoc" :min-search="99" class="ad-control" />
+        </div>
       </div>
 
       <template #actions>
         <button type="button" class="ad-btn" @click="resetFilters">
           <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Đặt lại bộ lọc
+        </button>
+        <button v-if="laQuanLy" type="button" class="ad-btn" data-testid="kh-lau-chua-mua" @click="router.push('/khach-hang/lau-chua-mua')">
+          <i class="bi bi-person-dash" aria-hidden="true"></i> Khách lâu chưa mua
         </button>
         <button type="button" class="ad-btn" @click="exportFile">
           <i class="bi bi-file-earmark-excel" aria-hidden="true"></i> Xuất Excel
@@ -238,6 +270,7 @@ async function confirmToggle() {
                 <th>Họ tên</th>
                 <th>Email</th>
                 <th>SĐT</th>
+                <th v-if="coHang">Hạng</th>
                 <th>Giới tính</th>
                 <th>Tên người nhận</th>
                 <th>Địa chỉ</th>
@@ -247,10 +280,10 @@ async function confirmToggle() {
             </thead>
             <tbody>
               <tr v-if="loading">
-                <td colspan="10"><div class="ad-empty">Đang tải dữ liệu…</div></td>
+                <td :colspan="soCot"><div class="ad-empty">Đang tải dữ liệu…</div></td>
               </tr>
               <tr v-else-if="!pageItems.length">
-                <td colspan="10">
+                <td :colspan="soCot">
                   <div class="ad-empty">
                     <i class="bi bi-inbox" aria-hidden="true"></i>
                     <strong>Không tìm thấy khách hàng</strong>
@@ -265,6 +298,10 @@ async function confirmToggle() {
                   <td class="ad-nowrap fw-semibold">{{ k.hoTen }}</td>
                   <td><span class="ad-ellipsis" :title="k.email">{{ k.email }}</span></td>
                   <td class="ad-nowrap">{{ k.sdt }}</td>
+                  <td v-if="coHang" class="ad-nowrap">
+                    <HangPill :ma="hangCua(k.id).maHang" :ten="hangCua(k.id).tenHang" />
+                    <div class="text-muted small mt-1">{{ hangCua(k.id).diem.toLocaleString('vi-VN') }} điểm</div>
+                  </td>
                   <td>{{ nhanGioiTinhKhach(k.gioiTinh) }}</td>
                   <td class="ad-nowrap">
                     <span v-if="tenNguoiNhan(k)">{{ tenNguoiNhan(k) }}</span>

@@ -122,6 +122,24 @@ public class BanHangService {
         this.giaLucThem = giaLucThem;
     }
 
+    /** Tồn kho theo chi nhánh. Nạp bằng setter; test dựng tay thì coi như chỉ có một chi nhánh. */
+    private KhoChiNhanh kho;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setKho(KhoChiNhanh kho) {
+        this.kho = kho;
+    }
+
+    private KhoChiNhanh kho() {
+        if (kho == null) kho = KhoChiNhanh.motChiNhanh(spctRepo);
+        return kho;
+    }
+
+    /** Chi nhánh người này đang làm (null = chi nhánh chính): bán hàng tại quầy lấy hàng ở đây. */
+    private Integer chiNhanhCuaToi() {
+        return XacThuc.hienTai().filter(NguoiDung::laNhanVien).map(nd -> kho().cuaNhanVien(nd.id())).orElse(null);
+    }
+
     private Clock dongHo = Clock.systemDefaultZone();
 
     void datDongHo(Clock dongHo) {
@@ -143,13 +161,14 @@ public class BanHangService {
         Map<Integer, List<HinhAnhSanPham>> anh = anhTheoSanPham();
         List<Map<String, Object>> kq = new ArrayList<>();
         List<SanPhamChiTiet> ds = new ArrayList<>(spctRepo.findAll());
-        ds.sort(Comparator.comparing((SanPhamChiTiet c) -> (c.getSoLuongTon() == null || c.getSoLuongTon() <= 0) ? 1 : 0)
+        java.util.function.ToIntFunction<SanPhamChiTiet> ton = kho().tonTheo(chiNhanhCuaToi());
+        ds.sort(Comparator.comparing((SanPhamChiTiet c) -> ton.applyAsInt(c) <= 0 ? 1 : 0)
                 .thenComparing(c -> c.getSanPham().getTenSanPham(), Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(SanPhamChiTiet::getMaSpct, Comparator.nullsLast(Comparator.naturalOrder())));
         for (SanPhamChiTiet c : ds) {
             if (!dangBan(c)) continue;
             if (!k.isEmpty() && !boDau(chuoiTim(c)).contains(k)) continue;
-            kq.add(bienTheDto(c, giam, anh));
+            kq.add(bienTheDto(c, giam, anh, ton.applyAsInt(c)));
             if (kq.size() >= toiDa) break;
         }
         return kq;
@@ -177,8 +196,9 @@ public class BanHangService {
         List<SanPhamChiTiet> ds = new ArrayList<>();
         Map<String, Map<Integer, String>> boLoc = new LinkedHashMap<>();
         for (String ten : List.of("danhMuc", "thuongHieu", "mauSac", "trongLuong", "chuVi")) boLoc.put(ten, new LinkedHashMap<>());
+        java.util.function.ToIntFunction<SanPhamChiTiet> ton = kho().tonTheo(chiNhanhCuaToi());
         for (SanPhamChiTiet c : spctRepo.findAllByOrderByIdDesc()) {
-            if (!dangBan(c) || c.getSoLuongTon() == null || c.getSoLuongTon() <= 0) continue;
+            if (!dangBan(c) || ton.applyAsInt(c) <= 0) continue;
             SanPham sp = c.getSanPham();
             if (sp.getDanhMuc() != null) boLoc.get("danhMuc").put(sp.getDanhMuc().getId(), sp.getDanhMuc().getTen());
             if (sp.getThuongHieu() != null) boLoc.get("thuongHieu").put(sp.getThuongHieu().getId(), sp.getThuongHieu().getTen());
@@ -201,7 +221,7 @@ public class BanHangService {
         Map<Integer, List<HinhAnhSanPham>> anh = anhTheoSanPham();
         List<Map<String, Object>> items = new ArrayList<>();
         for (SanPhamChiTiet c : ds.subList(Math.min(ds.size(), trang * kt), Math.min(ds.size(), trang * kt + kt))) {
-            Map<String, Object> m = bienTheDto(c, giam, anh);
+            Map<String, Object> m = bienTheDto(c, giam, anh, ton.applyAsInt(c));
             m.put("danhMuc", c.getSanPham().getDanhMuc() == null ? null : c.getSanPham().getDanhMuc().getTen());
             items.add(m);
         }
@@ -229,7 +249,7 @@ public class BanHangService {
         SanPhamChiTiet c = spctRepo.findFirstByMaSpctIgnoreCase(m)
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy sản phẩm có mã " + m + "."));
         if (!dangBan(c)) throw ApiException.conflict("Sản phẩm " + m + " đang ngừng bán.");
-        return bienTheDto(c, giamGiaService.phanTramTheoBienThe(bayGio()), anhTheoSanPham());
+        return bienTheDto(c, giamGiaService.phanTramTheoBienThe(bayGio()), anhTheoSanPham(), kho().tonTheo(chiNhanhCuaToi()).applyAsInt(c));
     }
 
     static boolean dangBan(SanPhamChiTiet c) {
@@ -257,7 +277,7 @@ public class BanHangService {
         return m;
     }
 
-    Map<String, Object> bienTheDto(SanPhamChiTiet c, Map<Long, Double> giam, Map<Integer, List<HinhAnhSanPham>> anh) {
+    Map<String, Object> bienTheDto(SanPhamChiTiet c, Map<Long, Double> giam, Map<Integer, List<HinhAnhSanPham>> anh, int tonKho) {
         SanPham sp = c.getSanPham();
         long giaGoc = c.getGiaBan() == null ? 0 : c.getGiaBan();
         double pt = giam.getOrDefault(c.getId().longValue(), 0.0);
@@ -275,7 +295,7 @@ public class BanHangService {
         m.put("giaGoc", giaGoc);
         m.put("phanTramGiam", pt);
         m.put("donGia", PhieuApDung.giaSauDot(giaGoc, pt));
-        m.put("tonKho", c.getSoLuongTon() == null ? 0 : c.getSoLuongTon());
+        m.put("tonKho", tonKho);
         return m;
     }
 
@@ -461,11 +481,12 @@ public class BanHangService {
         long tienThua = t.tienThua();
 
         // 5. Trừ tồn kho có điều kiện
+        Integer idCn = kho().cuaNhanVien(nd.id());
         for (Map.Entry<Integer, Integer> e : soLuong.entrySet()) {
-            if (spctRepo.truTonKho(e.getKey(), e.getValue()) == 0) {
+            if (!kho().tru(idCn, e.getKey(), e.getValue())) {
                 SanPhamChiTiet c = bienThe.get(e.getKey());
                 throw new ApiException(HttpStatus.CONFLICT, "Sản phẩm " + c.getMaSpct() + " không đủ hàng (cần " + e.getValue()
-                        + ", trong kho còn " + (c.getSoLuongTon() == null ? 0 : c.getSoLuongTon()) + ").", "HET_HANG",
+                        + ", trong kho" + kho().oDau(idCn) + " còn " + kho().ton(idCn, c.getId()) + ").", "HET_HANG",
                         Map.of("idBienThe", c.getId()));
             }
         }
@@ -497,6 +518,7 @@ public class BanHangService {
         } catch (DataIntegrityViolationException e) {
             throw new ApiException(HttpStatus.CONFLICT, "Mã hóa đơn vừa bị trùng với máy khác. Vui lòng bấm thanh toán lại.", "TRUNG_MA", null);
         }
+        kho().ganHoaDon(hd.getId(), idCn);
         for (Map.Entry<Integer, Integer> e : soLuong.entrySet()) {
             HoaDonChiTiet ct = new HoaDonChiTiet();
             ct.setHoaDon(hd);
@@ -535,11 +557,7 @@ public class BanHangService {
     public static final String DON_VI_VAN_CHUYEN = "Giao Hàng Nhanh";
 
     public record ThanhToanChoRequest(String maPhieu, String ghiChu, Long tienMat, Long chuyenKhoan, String maGiaoDich,
-                                      Boolean xacNhanGiaMoi, Long soTienGiam, GiaoHangRequest giaoHang, Boolean giuNguyenGiamCu) {
-        public ThanhToanChoRequest(String maPhieu, String ghiChu, Long tienMat, Long chuyenKhoan, String maGiaoDich,
-                                  Boolean xacNhanGiaMoi, Long soTienGiam, GiaoHangRequest giaoHang) {
-            this(maPhieu, ghiChu, tienMat, chuyenKhoan, maGiaoDich, xacNhanGiaMoi, soTienGiam, giaoHang, null);
-        }
+                                      Boolean xacNhanGiaMoi, Long soTienGiam, GiaoHangRequest giaoHang) {
     }
 
     /**
@@ -550,7 +568,7 @@ public class BanHangService {
     public Map<String, Object> thanhToanHoaDonCho(Integer idHoaDon, ThanhToanChoRequest req) {
         NguoiDung nd = XacThuc.nhanVien();
         GiaoCa ca = giaoCaService.caBanHang(nd);
-        HoaDon hd = idHoaDon == null ? null : hoaDonRepo.findById(idHoaDon).orElse(null);
+        HoaDon hd = idHoaDon == null ? null : hoaDonRepo.khoaTheoId(idHoaDon).orElse(null);
         if (hd == null) throw ApiException.notFound("Không tìm thấy hóa đơn chờ.");
         if (hd.getNhanVien() == null || !hd.getNhanVien().getId().equals(nd.id())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Đây là hóa đơn chờ của nhân viên khác.");
@@ -576,10 +594,9 @@ public class BanHangService {
         long tongTienHang = 0;
         for (HoaDonChiTiet ct : dong) tongTienHang += ct.getThanhTien() == null ? 0 : ct.getThanhTien().longValue();
 
-        // 2. Khách + phiếu
+        // 2. Khách
         KhachHang kh = hd.getKhachHang();
         if (kh != null && !Integer.valueOf(1).equals(kh.getTrangThai())) throw ApiException.conflict("Khách hàng đang ngừng hoạt động.");
-        KetQuaPhieu kp = kiemTraPhieu(req.maPhieu(), kh, tongTienHang, luc, req.soTienGiam(), req.giuNguyenGiamCu());
 
         // 3. Giao hàng
         GiaoHangRequest gh = req.giaoHang();
@@ -622,6 +639,8 @@ public class BanHangService {
         long phiThuong = !giao ? 0 : phiTheoTinh != null ? phiTheoTinh : PhiVanChuyenTinh.PHI_MAC_DINH;
         // Đơn đạt ngưỡng miễn phí vận chuyển (quản lý cài đặt) thì không thu phí giao
         long phi = caiDatVanChuyen.phi(tongTienHang, phiThuong);
+        // Kiểm tra phiếu sau cùng: từ đây dòng phiếu bị khóa tới khi xong, nên không để lẫn việc hỏi bản đồ ở trên
+        KetQuaPhieu kp = kiemTraPhieu(req.maPhieu(), kh, tongTienHang, luc, req.soTienGiam());
         long thanhTien = tongTienHang - kp.giam() + phi;
 
         // 4. Tiền khách trả, phiếu
@@ -672,15 +691,11 @@ public class BanHangService {
     private record KetQuaTien(long tienMat, long chuyenKhoan, long tienMatThu, long tienThua, String maGiaoDich) {
     }
 
-    /** Phiếu còn dùng được cho khách + tổng tiền hàng không; soTienGiamGiaoDien khác mức giảm hiện tại thì báo PHIEU_THAY_DOI (trừ khi giuNguyenGiamCu = true). */
+    /** Phiếu còn dùng được cho khách + tổng tiền hàng không; soTienGiamGiaoDien khác mức giảm hiện tại thì báo PHIEU_THAY_DOI. Máy chủ luôn tự tính mức giảm, không nhận số do trình duyệt gửi. */
     private KetQuaPhieu kiemTraPhieu(String maPhieuGui, KhachHang kh, long tongTienHang, LocalDateTime luc, Long soTienGiamGiaoDien) {
-        return kiemTraPhieu(maPhieuGui, kh, tongTienHang, luc, soTienGiamGiaoDien, false);
-    }
-
-    private KetQuaPhieu kiemTraPhieu(String maPhieuGui, KhachHang kh, long tongTienHang, LocalDateTime luc, Long soTienGiamGiaoDien, Boolean giuNguyenGiamCu) {
         String maPhieu = maPhieuGui == null ? "" : maPhieuGui.trim();
         if (maPhieu.isEmpty()) return new KetQuaPhieu(null, null, 0);
-        PhieuGiamGia phieu = phieuRepo.findFirstByMaPhieuIgnoreCase(maPhieu).orElse(null);
+        PhieuGiamGia phieu = phieuRepo.khoaTheoMa(maPhieu).orElse(null);
         PhieuGiamGiaKhachHang phieuCuaKhach = null;
         if (phieu != null && kh != null) {
             for (PhieuGiamGiaKhachHang x : phieuKhachRepo.findByIdKhachHang(kh.getId())) {
@@ -692,11 +707,8 @@ public class BanHangService {
         String lyDo = PhieuApDung.lyDoKhongDung(phieu, tongTienHang, luc, kh != null, phieuCuaKhach != null, daDung);
         if (lyDo != null) throw new ApiException(HttpStatus.CONFLICT, "Không dùng được phiếu " + maPhieu + ": " + lyDo, "PHIEU_KHONG_HOP_LE", null);
         long giam = PhieuApDung.soTienGiam(phieu, tongTienHang);
-        // Phiếu bị sửa mức giảm khi hóa đơn đang chờ: báo lại cho nhân viên, không tự đổi số tiền (nếu nhân viên chọn giữ nguyên thì áp mức cũ)
+        // Phiếu bị sửa mức giảm khi hóa đơn đang chờ: báo lại cho nhân viên, không tự đổi số tiền
         if (soTienGiamGiaoDien != null && soTienGiamGiaoDien != giam) {
-            if (Boolean.TRUE.equals(giuNguyenGiamCu)) {
-                return new KetQuaPhieu(phieu, phieuCuaKhach, Math.min(soTienGiamGiaoDien, tongTienHang));
-            }
             Map<String, Object> ct = new LinkedHashMap<>();
             ct.put("maPhieu", phieu.getMaPhieu());
             ct.put("soTienGiamCu", soTienGiamGiaoDien);

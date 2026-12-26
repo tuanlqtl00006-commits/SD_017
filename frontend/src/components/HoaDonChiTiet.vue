@@ -5,6 +5,7 @@ import { useRoute } from 'vue-router'
 import api from '../services/api'
 import BaseModal from './common/BaseModal.vue'
 import HoaDonNoiDung from './hoaDon/HoaDonNoiDung.vue'
+import ChiNhanhGiao from './hoaDon/ChiNhanhGiao.vue'
 import SuaDonModal from './hoaDon/SuaDonModal.vue'
 import SuaGiaoHangModal from './hoaDon/SuaGiaoHangModal.vue'
 import { useToast } from '../composables/useToast'
@@ -338,6 +339,39 @@ async function adminXacNhanChuyenKhoan() {
   }
 }
 
+// Giao Hàng Nhanh: nút chỉ hiện khi máy chủ đã nối GHN (duocGuiGhn do backend quyết định)
+const dangGhn = ref(false)
+async function goiGhn(viec, cauXong) {
+  if (dangGhn.value) return
+  dangGhn.value = true
+  try {
+    setData((await api.post(`/hoa-don/${idHoaDon.value}/${viec}`)).data)
+    toast.success(cauXong())
+  } catch (e) {
+    toast.error(e.message || 'Chưa làm được với Giao Hàng Nhanh.')
+  } finally {
+    dangGhn.value = false
+  }
+}
+async function guiGhn() {
+  if (!(await hoiXacNhan({
+    title: 'Gửi đơn sang Giao Hàng Nhanh',
+    message: `Tạo vận đơn GHN cho ${hd.value.maHoaDon}? GHN thu phí giao của cửa hàng và sẽ tới lấy hàng theo địa chỉ cửa hàng đã khai.`,
+    confirmText: 'Gửi GHN',
+  }))) return
+  goiGhn('gui-ghn', () => `Đã tạo vận đơn ${hd.value.vanDon?.ma ?? ''}.`)
+}
+async function huyGhn() {
+  if (!(await hoiXacNhan({
+    title: 'Hủy vận đơn GHN',
+    message: `Hủy vận đơn ${hd.value.vanDon.ma}? GHN sẽ không tới lấy hàng, đơn ${hd.value.maHoaDon} vẫn giữ nguyên.`,
+    confirmText: 'Hủy vận đơn',
+    variant: 'danger',
+  }))) return
+  goiGhn('huy-ghn', () => 'Đã hủy vận đơn bên GHN.')
+}
+const capNhatGhn = () => goiGhn('cap-nhat-ghn', () => `GHN: ${hd.value.vanDon?.ten ?? 'chưa có thay đổi'}.`)
+
 // Đơn COD: Xác nhận đã nhận tiền COD trước khi hoàn thành đơn (Requirement 6)
 const dangXacNhanCod = ref(false)
 async function adminXacNhanTienCod() {
@@ -466,6 +500,7 @@ const daThanhToan = computed(() => Number(data.value?.daThanhToan ?? 0))
       </div>
 
       <!-- Thân màn dùng chung với màn đơn hàng của khách (/shop/tra-cuu) để hai màn luôn y hệt nhau -->
+      <ChiNhanhGiao v-if="hd.chiNhanh" :id-hoa-don="idHoaDon" :cn="hd.chiNhanh" @doi="setData" />
       <HoaDonNoiDung :data="data" @sua-giao-hang="moSuaGiao = true">
         <template #hanh-dong>
           <!-- Đã hoàn thành / Đã hủy là trạng thái cuối: khóa, không còn nút đổi trạng thái -->
@@ -487,6 +522,16 @@ const daThanhToan = computed(() => Number(data.value?.daThanhToan ?? 0))
             <i class="bi bi-pencil-square" aria-hidden="true"></i> Chỉnh sửa đơn
           </button>
 
+          <button v-if="hd.duocGuiGhn" type="button" class="ad-btn" data-testid="hd-gui-ghn" :disabled="dangGhn" @click="guiGhn">
+            <span v-if="dangGhn" class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+            <i v-else class="bi bi-truck" aria-hidden="true"></i> Gửi Giao Hàng Nhanh
+          </button>
+          <button v-if="hd.vanDon?.link && !hd.vanDon.ketThuc" type="button" class="ad-btn" data-testid="hd-cap-nhat-ghn" :disabled="dangGhn" @click="capNhatGhn">
+            <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Cập nhật từ GHN
+          </button>
+          <button v-if="hd.vanDon?.link && hd.vanDon.huyDuoc" type="button" class="ad-btn" data-testid="hd-huy-ghn" :disabled="dangGhn" @click="huyGhn">
+            <i class="bi bi-x-circle" aria-hidden="true"></i> Hủy vận đơn GHN
+          </button>
           <button
             v-if="data.duocXacNhanThanhToan"
             type="button"

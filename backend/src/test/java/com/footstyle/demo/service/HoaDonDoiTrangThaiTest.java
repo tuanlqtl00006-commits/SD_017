@@ -75,6 +75,12 @@ class HoaDonDoiTrangThaiTest {
                 daLuuBienThe.add((SanPhamChiTiet) a[0]);
                 return a[0];
             }
+            if ("congTonKho".equals(ten)) { // giống câu UPDATE cộng thẳng vào cột tồn kho
+                SanPhamChiTiet b = dong.stream().map(HoaDonChiTiet::getSanPhamChiTiet).filter(x -> x != null && x.getId().equals(a[0])).findFirst().orElseThrow();
+                b.setSoLuongTon((b.getSoLuongTon() == null ? 0 : b.getSoLuongTon()) + (Integer) a[1]);
+                daLuuBienThe.add(b);
+                return 1;
+            }
             if ("findById".equals(ten)) { // xác nhận đơn đọc lại tồn kho mới nhất của biến thể
                 return dong.stream().map(HoaDonChiTiet::getSanPhamChiTiet).filter(x -> x != null && x.getId().equals(a[0])).findFirst();
             }

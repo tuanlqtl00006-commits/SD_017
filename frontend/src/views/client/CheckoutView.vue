@@ -708,7 +708,7 @@ async function guiDon({ giuNguyenGiamCu = false } = {}) {
                 <div class="flex-grow-1">
                   <div class="tt-pttt-ten">Ví điện tử MoMo</div>
                   <div class="tt-pttt-mo-ta">
-                    Quét mã MoMo QR thanh toán tức thì qua ứng dụng ví MoMo.
+                    Mở ứng dụng MoMo quét mã VietQR để chuyển khoản tới cửa hàng.
                   </div>
                 </div>
                 <span class="tt-pttt-icon is-momo"><i class="bi bi-wallet2"></i></span>
@@ -725,7 +725,7 @@ async function guiDon({ giuNguyenGiamCu = false } = {}) {
                 <div class="flex-grow-1">
                   <div class="tt-pttt-ten">Cổng thanh toán VNPay</div>
                   <div class="tt-pttt-mo-ta">
-                    Quét mã VNPAY-QR qua ứng dụng ngân hàng hoặc ví VNPAY.
+                    Mở ứng dụng ngân hàng hoặc ví VNPAY quét mã VietQR để chuyển khoản tới cửa hàng.
                   </div>
                 </div>
                 <span class="tt-pttt-icon is-vnpay"><i class="bi bi-credit-card-2-front"></i></span>

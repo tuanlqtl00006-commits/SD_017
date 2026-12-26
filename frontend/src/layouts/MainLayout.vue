@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ToastHost from '../components/common/ToastHost.vue'
 import DoiMatKhauModal from '../components/auth/DoiMatKhauModal.vue'
+import TimNhanh from '../components/common/TimNhanh.vue'
 import GiaoCaNut from '../components/giaoCa/GiaoCaNut.vue'
 import { THUOC_TINH_LIST } from '../constants/thuocTinh'
 import { useAuth } from '../composables/useAuth'
@@ -10,6 +11,8 @@ import { useChatChuaDoc } from '../composables/useChatChuaDoc'
 import { useToast } from '../composables/useToast'
 import { formatMoney, formatNgayGio } from '../utils/format'
 import { moCuaSoManHinhKhach } from '../utils/manHinhKhach'
+import { chiNhanh, taiChiNhanh } from '../composables/useChiNhanh'
+import { useSuKien } from '../composables/useSuKien'
 
 const route = useRoute()
 const router = useRouter()
@@ -38,6 +41,7 @@ const menuAll = [
     children: [
       { label: 'Sản phẩm', icon: 'bi-box', to: '/san-pham', exact: true },
       { label: 'Biến thể sản phẩm', icon: 'bi-layers', to: '/san-pham/bien-the' },
+      { label: 'Gợi ý nhập hàng', icon: 'bi-clipboard-data', to: '/san-pham/nhap-hang' },
     ],
   },
   {
@@ -54,6 +58,15 @@ const menuAll = [
   },
   { key: 'khach-hang', label: 'Quản lý khách hàng', icon: 'bi-people', to: '/khach-hang', roles: NV },
   { key: 'nhan-vien', label: 'Quản lý nhân viên', icon: 'bi-person', to: '/nhan-vien', roles: QL },
+  {
+    // Nhân viên chỉ thấy nhóm này khi cửa hàng đã có từ hai chi nhánh
+    key: 'chi-nhanh', label: 'Chi nhánh', icon: 'bi-shop-window', roles: NV, canNhieuChiNhanh: true,
+    children: [
+      { label: 'Danh sách chi nhánh', icon: 'bi-geo-alt', to: '/chi-nhanh', roles: QL, exact: true },
+      { label: 'Tồn kho chi nhánh', icon: 'bi-boxes', to: '/chi-nhanh/ton-kho' },
+      { label: 'Chuyển hàng', icon: 'bi-arrow-left-right', to: '/chi-nhanh/chuyen-hang' },
+    ],
+  },
   // badge: khóa trong useChatChuaDoc().dem (hoTro = cuộc chat khách cần xử lý)
   { key: 'ho-tro', label: 'Hỗ trợ trực tuyến', icon: 'bi-chat-dots', to: '/ho-tro-truc-tuyen', roles: NV, badge: 'hoTro' },
   {
@@ -66,7 +79,12 @@ const menuAll = [
   },
   {
     key: 'cai-dat', label: 'Cài đặt', icon: 'bi-gear', roles: QL,
-    children: [{ label: 'Cài đặt free ship', icon: 'bi-truck', to: '/cai-dat/free-ship' }],
+    children: [
+      { label: 'Cài đặt free ship', icon: 'bi-truck', to: '/cai-dat/free-ship' },
+      { label: 'Hạng thành viên', icon: 'bi-award', to: '/cai-dat/hang-thanh-vien' },
+      { label: 'Giao Hàng Nhanh', icon: 'bi-send', to: '/cai-dat/giao-hang-nhanh' },
+      { label: 'Trợ lý AI', icon: 'bi-stars', to: '/cai-dat/tro-ly-ai' },
+    ],
   },
 ]
 
@@ -79,9 +97,11 @@ const tongBadge = (item) => (item.children || []).reduce((s, c) => s + soBadge(c
 const role = computed(() => auth.vaiTro.value)
 const menu = computed(() =>
   menuAll
-    .filter((m) => m.roles.includes(role.value))
+    .filter((m) => m.roles.includes(role.value) && (!m.canNhieuChiNhanh || chiNhanh.nhieu || auth.laQuanLy.value))
     .map((m) => (m.children ? { ...m, children: m.children.filter((c) => !c.roles || c.roles.includes(role.value)) } : m)),
 )
+// Các trang trong menu của vai trò này, cho ô Tìm nhanh
+const trangTimNhanh = computed(() => menu.value.flatMap((m) => m.children || [m]).filter((m) => m.to).map((m) => ({ nhan: m.label, to: m.to, icon: m.icon })))
 const tongChuaDoc = computed(() => (chuaDoc.dem.donCho || 0) + (chuaDoc.dem.hoTro || 0))
 const nhanSo = (n) => (n > 99 ? '99+' : n)
 
@@ -122,7 +142,9 @@ function dongKhiBamNgoai(e) {
 onMounted(() => {
   document.addEventListener('mousedown', dongKhiBamNgoai)
   chuaDoc.batDau()
+  taiChiNhanh()
 })
+useSuKien(['nhan-vien'], taiChiNhanh)
 onBeforeUnmount(() => {
   document.removeEventListener('mousedown', dongKhiBamNgoai)
   chuaDoc.dung()
@@ -167,6 +189,7 @@ function khiBamMenu(item) {
         <img src="/logo.png" alt="FootStyle" class="img-fluid" style="width: 80%; object-fit: contain;">
       </div>
 
+      <div class="px-2"><TimNhanh :trang="trangTimNhanh" :la-quan-ly="auth.laQuanLy.value" /></div>
       <nav aria-label="Menu chính" class="pb-4">
         <ul class="nav flex-column fw-medium px-2 m-0" style="font-size: 0.9rem; gap: 0.2rem;">
           <li v-for="item in menu" :key="item.key" class="nav-item">
@@ -223,6 +246,7 @@ function khiBamMenu(item) {
           </template>
         </div>
 
+        <span v-if="chiNhanh.nhieu" class="ad-pill ad-pill-blue" title="Chi nhánh của bạn: bán tại quầy lấy hàng ở đây" data-testid="chi-nhanh-cua-toi"><i class="bi bi-shop me-1" aria-hidden="true"></i>{{ chiNhanh.ten }}</span>
         <!-- Quản lý không nhận ca / giao ca nên không có nút Ca làm việc -->
         <GiaoCaNut v-if="auth.daDangNhap.value && !auth.laKhachHang.value && !auth.laQuanLy.value" />
         <div ref="thongBaoRef" class="position-relative">

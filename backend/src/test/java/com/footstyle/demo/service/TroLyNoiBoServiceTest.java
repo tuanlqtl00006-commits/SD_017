@@ -34,7 +34,7 @@ class TroLyNoiBoServiceTest {
 
     private final CaLamMau m = new CaLamMau();
     private final List<SanPhamChiTiet> bienThes = new ArrayList<>();
-    private final TroLyNoiBoService troLy;
+    final TroLyNoiBoService troLy; // TroLyAiServiceTest dùng lại dữ liệu mẫu này
     private String cauHoiChuyenChoKhach;
 
     TroLyNoiBoServiceTest() {

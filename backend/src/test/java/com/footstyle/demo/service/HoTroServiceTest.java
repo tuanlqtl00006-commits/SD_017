@@ -170,6 +170,21 @@ class HoTroServiceTest {
     }
 
     @Test
+    void guiKhach_dungCauTraLoiAi_nhungBoKhiDaChuyenNhanVien() {
+        Map<String, Object> kq = batDau("Lan", "0901000001");
+        Integer id = (Integer) kq.get("id");
+        String ma = (String) kq.get("ma");
+        TroLyAoService.TraLoi ai = new TroLyAoService.TraLoi("AI đáp", false, List.of("Gợi ý B"));
+        Map<String, Object> r = service.guiKhach(id, new HoTroService.TinKhachRequest(ma, "vợt nào bền"), ai);
+        assertEquals("AI đáp", tin(r).get(1).get("noiDung"));
+        assertEquals(List.of("Gợi ý B"), r.get("goiY"));
+        service.gapNhanVien(id, new HoTroService.MaRequest(ma));
+        r = service.guiKhach(id, new HoTroService.TinKhachRequest(ma, "còn đó không"), ai);
+        assertEquals(1, tin(r).size(), "đang chờ nhân viên: chỉ lưu tin của khách");
+        assertNull(service.traLoiBangAi(id, new HoTroService.TinKhachRequest(ma, "alo")), "chưa gắn AI");
+    }
+
+    @Test
     void guiKhach_noiDungRongHoacQuaDai_vaChongSpam() {
         Map<String, Object> kq = batDau("Lan", "0901000001");
         Integer id = (Integer) kq.get("id");

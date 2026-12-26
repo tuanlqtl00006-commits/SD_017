@@ -26,4 +26,7 @@ public class HoaDonRequest {
     private BigDecimal daThanhToan;
     /** "Đã thanh toán" / "Thanh toán một phần" / "Chưa thanh toán", tự cập nhật khi khách trả tiền. */
     private String trangThaiThanhToan;
+    /** Chi nhánh bán / giao đơn; chỉ có khi cửa hàng mở từ hai chi nhánh. */
+    private Integer idChiNhanh;
+    private String tenChiNhanh;
 }

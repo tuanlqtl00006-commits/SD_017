@@ -31,12 +31,13 @@ public class HoaDonController {
             @RequestParam(required = false) Integer loaiDon,
             @RequestParam(required = false) Integer trangThai,
             @RequestParam(required = false) String kenh,
+            @RequestParam(required = false) Integer idChiNhanh,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "5") int size) {
 
         // Sắp xếp ưu tiên trong HoaDonService: Chờ xác nhận lên đầu (FIFO), tiếp đến đơn đang xử lý, cuối cùng là đơn hoàn thành / đã hủy
         Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 2000));
-        Page<HoaDonRequest> responsePage = hoaDonService.getDanhSachCoLoc(maHoaDon, tuNgay, denNgay, loaiDon, trangThai, kenh, pageable);
+        Page<HoaDonRequest> responsePage = hoaDonService.getDanhSachCoLoc(maHoaDon, tuNgay, denNgay, loaiDon, trangThai, kenh, idChiNhanh, pageable);
 
         Map<String, Object> responseMap = new HashMap<>();
         responseMap.put("content", responsePage.getContent());
@@ -53,8 +54,9 @@ public class HoaDonController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tuNgay,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate denNgay,
             @RequestParam(required = false) Integer loaiDon,
-            @RequestParam(required = false) String kenh) {
-        return hoaDonService.demTheoTrangThai(maHoaDon, tuNgay, denNgay, loaiDon, kenh);
+            @RequestParam(required = false) String kenh,
+            @RequestParam(required = false) Integer idChiNhanh) {
+        return hoaDonService.demTheoTrangThai(maHoaDon, tuNgay, denNgay, loaiDon, kenh, idChiNhanh);
     }
 
     /** Tra cứu nhanh hóa đơn theo mã (phục vụ quét mã QR / mã vạch). */
@@ -73,6 +75,15 @@ public class HoaDonController {
     @PutMapping("/{id}/trang-thai")
     public Map<String, Object> doiTrangThai(@PathVariable Integer id, @RequestBody HoaDonTrangThaiRequest req) {
         return hoaDonService.doiTrangThai(id, req);
+    }
+
+    public record ChonChiNhanhRequest(Integer idChiNhanh) {
+    }
+
+    /** Chọn chi nhánh giao đơn online khi còn Chờ xác nhận; idChiNhanh = null thì hệ thống tự chọn lúc xác nhận. */
+    @PutMapping("/{id}/chi-nhanh")
+    public Map<String, Object> chonChiNhanh(@PathVariable Integer id, @RequestBody ChonChiNhanhRequest req) {
+        return hoaDonService.chonChiNhanh(id, req.idChiNhanh());
     }
 
     /** Sửa đơn online MỘT lần khi còn Chờ xác nhận (người nhận, địa chỉ, sản phẩm) -> tính lại tiền, hoàn phí / phụ phí. */

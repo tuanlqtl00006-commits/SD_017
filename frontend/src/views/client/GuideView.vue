@@ -7,11 +7,15 @@ import { formatMoney } from '../../utils/format'
 const route = useRoute()
 // Chính sách giao hàng hiện theo cài đặt thật của quản lý: phí giao hàng mỗi đơn + ngưỡng miễn phí vận chuyển
 const caiDatShip = dungCaiDatVanChuyen()
-const currentTab = ref('thanh-toan') // 'thanh-toan' | 'mua-hang' | 'chon-vot' | 'cong-nghe' | 'bao-hanh'
+// 26/12: bỏ mục Bảo hành & Đổi trả, thời gian giao, đồng kiểm (cửa hàng không có, trang Chính sách đã bỏ từ 20/11)
+const CAC_TAB = ['thanh-toan', 'mua-hang', 'chon-vot', 'cong-nghe']
+const currentTab = ref('thanh-toan')
 
 function syncTab() {
+  // Link cũ trỏ tới mục đã bỏ (vd ?tab=bao-hanh) thì về mục đầu, không để trang trống
   if (route.query.tab) {
-    currentTab.value = String(route.query.tab)
+    const tab = String(route.query.tab)
+    currentTab.value = CAC_TAB.includes(tab) ? tab : 'thanh-toan'
   }
 }
 
@@ -74,14 +78,6 @@ watch(
       >
         <i class="bi bi-cpu me-1"></i> Công Nghệ Sản Phẩm
       </button>
-
-      <button
-        class="vnb-cat-tab"
-        :class="{ active: currentTab === 'bao-hanh' }"
-        @click="currentTab = 'bao-hanh'"
-      >
-        <i class="bi bi-shield-check me-1"></i> Bảo Hành & Đổi Trả
-      </button>
     </div>
 
     <!-- 1. TAB HƯỚNG DẪN THANH TOÁN -->
@@ -97,11 +93,10 @@ watch(
               <h5 class="fw-bold text-dark mb-0">1. Thanh Toán Khi Nhận Hàng (COD)</h5>
             </div>
             <p class="small text-secondary mb-3">
-              Quý khách nhận hàng tại nhà, kiểm tra bao bì và sản phẩm cùng nhân viên giao hàng (đồng kiểm) trước khi tiến hành thanh toán tiền mặt trực tiếp cho bưu tá.
+              Quý khách nhận hàng tại nhà và trả tiền mặt cho nhân viên giao hàng.
             </p>
             <ul class="small text-muted ps-3 mb-0">
-              <li>Áp dụng cho mọi tỉnh thành trên toàn quốc.</li>
-              <li>An toàn 100%, không cần tài khoản ngân hàng.</li>
+              <li>Không cần tài khoản ngân hàng.</li>
             </ul>
           </div>
         </div>
@@ -111,14 +106,14 @@ watch(
           <div class="p-4 bg-light rounded-3 h-100 border">
             <div class="d-flex align-items-center gap-2 mb-2">
               <i class="bi bi-qr-code-scan text-primary fs-3"></i>
-              <h5 class="fw-bold text-dark mb-0">2. Chuyển Khoản Ngân Hàng (VietQR Tự Động)</h5>
+              <h5 class="fw-bold text-dark mb-0">2. Chuyển Khoản Ngân Hàng (VietQR)</h5>
             </div>
             <p class="small text-secondary mb-3">
               Quét mã VietQR chuẩn Napas bằng bất kỳ ứng dụng ngân hàng nào (Vietcombank, MB, Techcombank, VPBank, MoMo,...). Hệ thống tự điền số tài khoản, số tiền và nội dung đơn hàng.
             </p>
             <ul class="small text-muted ps-3 mb-0">
-              <li>Xác nhận thanh toán tự động trong 30 giây.</li>
-              <li>Miễn phí hoàn toàn phí chuyển khoản liên ngân hàng.</li>
+              <li>Có 5 phút để quét mã; quá hạn chưa trả thì đơn tự hủy.</li>
+              <li>Cửa hàng xác nhận đơn sau khi nhận được tiền.</li>
             </ul>
           </div>
         </div>
@@ -151,13 +146,13 @@ watch(
         <div class="col-md-3">
           <div class="p-3 bg-light rounded-3 h-100 border">
             <h6 class="fw-bold text-dark">Bước 3: Chọn Phương Thức Thanh Toán</h6>
-            <p class="small text-secondary mb-0">Lựa chọn hình thức thanh toán COD hoặc Chuyển khoản VietQR tự động, nhập mã giảm giá (nếu có) rồi bấm "Đặt hàng".</p>
+            <p class="small text-secondary mb-0">Lựa chọn hình thức thanh toán COD hoặc Chuyển khoản VietQR, nhập mã giảm giá (nếu có) rồi bấm "Đặt hàng".</p>
           </div>
         </div>
         <div class="col-md-3">
           <div class="p-3 bg-light rounded-3 h-100 border">
-            <h6 class="fw-bold text-dark">Bước 4: Nhận Hàng & Kiểm Tra</h6>
-            <p class="small text-secondary mb-0">Đơn hàng được vận chuyển hỏa tốc từ 1-3 ngày. Quý khách được đồng kiểm hàng hóa trước khi thanh toán cho nhân viên bưu tá.</p>
+            <h6 class="fw-bold text-dark">Bước 4: Theo Dõi & Nhận Hàng</h6>
+            <p class="small text-secondary mb-0">Theo dõi trạng thái ở trang Tra cứu đơn. Đơn COD thì trả tiền mặt cho nhân viên giao hàng khi nhận.</p>
           </div>
         </div>
       </div>
@@ -256,32 +251,6 @@ watch(
             </p>
           </div>
         </div>
-      </div>
-    </div>
-
-    <!-- 5. TAB BẢO HÀNH & ĐỔI TRẢ -->
-    <div v-else class="card border-0 shadow-sm rounded-4 p-4 p-md-5 bg-white mb-5">
-      <h4 class="fw-bold text-primary mb-3">Chính Sách Bảo Hành & Đổi Trả Sản Phẩm</h4>
-
-      <div class="mb-4">
-        <h6 class="fw-bold text-dark"><i class="bi bi-arrow-repeat text-primary me-1"></i> Chính Sách Đổi Mới 1-1 Trong 7 Ngày:</h6>
-        <ul class="small text-secondary ps-3">
-          <li>Áp dụng cho mọi sản phẩm còn nguyên tem mác, chưa qua sử dụng trên sân.</li>
-          <li>Sản phẩm lỗi do nhà sản xuất (bung keo, xước sơn ban đầu) đổi mới ngay lập tức.</li>
-        </ul>
-      </div>
-
-      <div class="mb-4">
-        <h6 class="fw-bold text-dark"><i class="bi bi-shield-check text-primary me-1"></i> Quy Định Bảo Hành Vợt Cầu Lông:</h6>
-        <ul class="small text-secondary ps-3">
-          <li>Vợt chính hãng được bảo hành theo đúng chính sách của hãng (Yonex 3 tháng, Victor 3 tháng, Lining 3 tháng).</li>
-          <li>Điều kiện bảo hành: Vợt bị gãy nứt tự nhiên do lỗi cấu trúc carbon, còn nguyên tem nhà phân phối, không có vết va chạm cạch vợt với vợt khác.</li>
-          <li>Thời gian xử lý bảo hành từ hãng: 7 - 14 ngày làm việc.</li>
-        </ul>
-      </div>
-
-      <div class="p-3 bg-light rounded-3 text-secondary small">
-        Quý khách cần hỗ trợ bảo hành vui lòng mang sản phẩm đến cửa hàng FootStyle (123 Đường Cầu Diễn, Bắc Từ Liêm, Hà Nội) hoặc gọi Hotline: <strong>0977508430</strong>.
       </div>
     </div>
   </div>

@@ -2,6 +2,8 @@
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { THUOC_TINH, taoMa } from '../../constants/thuocTinh'
+import { aiService } from '../../services/aiService'
+import { hoiXacNhan as hoiThayMoTa } from '../../composables/useXacNhan'
 import ThuocTinhFormModal from '../thuocTinh/ThuocTinhFormModal.vue'
 import { layLuaChon } from '../../utils/text'
 import { NHOM_DANH_MUC, chatLieuHopDanhMuc, idKhongApDung, laDanhMucVot, laKhongApDung, nhomDanhMuc } from '../../utils/danhMuc'
@@ -82,6 +84,40 @@ const form = reactive({
   anh: [], // ảnh CHUNG của sản phẩm, phần tử đầu tiên là ảnh chính (khi gửi sẽ tách thành anhChinh + anhPhu)
   moTa: '',
 })
+/* ----- AI viết nháp mô tả (Claude): nút chỉ hiện khi máy chủ có khóa API; quản lý đọc, sửa rồi mới lưu ----- */
+const coAi = ref(false)
+const dangVietMoTa = ref(false)
+onMounted(async () => {
+  try {
+    coAi.value = (await aiService.trangThai())?.bat === true
+  } catch {
+    // không đọc được trạng thái thì coi như chưa có AI, form vẫn dùng bình thường
+  }
+})
+async function aiVietMoTa() {
+  if (!form.ten.trim() || !daChonDanhMuc.value) return toast.error('Nhập tên và chọn danh mục sản phẩm trước.')
+  if (form.moTa.trim() && !(await hoiThayMoTa({ title: 'Viết lại mô tả', message: 'Mô tả đang có sẽ được thay bằng bản nháp của AI. Bạn có chắc không?', confirmText: 'Thay mô tả' }))) return
+  const ten = (slug, field) => thuocTinh[slug].find((x) => x.id === Number(form[field]))?.ten ?? ''
+  dangVietMoTa.value = true
+  try {
+    const kq = await aiService.vietMoTa({
+      ten: form.ten.trim(),
+      danhMuc: tenDanhMuc.value,
+      thuongHieu: ten('thuong-hieu', 'idThuongHieu'),
+      xuatXu: ten('xuat-xu', 'idXuatXu'),
+      chatLieu: ten('chat-lieu', 'idChatLieu'),
+      doCung: laVot.value ? ten('do-cung', 'idDoCung') : '',
+      diemCanBang: laVot.value ? ten('diem-can-bang', 'idDiemCanBang') : '',
+    })
+    form.moTa = kq.moTa
+    toast.success('Đã viết nháp mô tả. Bạn đọc lại trước khi lưu.')
+  } catch (e) {
+    toast.error(e.message || 'AI chưa viết được mô tả.')
+  } finally {
+    dangVietMoTa.value = false
+  }
+}
+
 // Ảnh RIÊNG từng màu: { idMàu: [url...] }, phần tử đầu là ảnh chính của màu. Ảnh này dùng cho mọi biến thể cùng màu.
 const anhTheoMau = reactive({})
 
@@ -928,7 +964,13 @@ async function luuSanPham(xacNhanCapNhat = false) {
         <p v-else-if="errors.anhChung" class="ad-error" role="alert" data-testid="loi-anh">{{ errors.anhChung }}</p>
         <p v-else class="ad-hint">Chọn ảnh JPG, PNG, WEBP, GIF (tối đa {{ TOI_DA_MB }} MB mỗi ảnh, {{ TOI_DA_ANH }} ảnh). Ảnh đầu tiên là ảnh chính (không bắt buộc).</p>
 
-        <label class="ad-label mt-3" for="sp-mo-ta">Mô tả</label>
+        <div class="d-flex align-items-end justify-content-between gap-2 mt-3 mb-1">
+          <label class="ad-label mb-0" for="sp-mo-ta">Mô tả</label>
+          <button v-if="coAi" type="button" class="ad-btn py-1" :disabled="dangVietMoTa" data-testid="sp-ai-mo-ta" @click="aiVietMoTa">
+            <span v-if="dangVietMoTa" class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+            <i v-else class="bi bi-stars" aria-hidden="true"></i> {{ dangVietMoTa ? 'Đang viết…' : 'AI viết nháp' }}
+          </button>
+        </div>
         <textarea id="sp-mo-ta" v-model="form.moTa" rows="3" class="form-control ad-control" placeholder="Đặc điểm nổi bật, đối tượng phù hợp…"></textarea>
       </section>
 

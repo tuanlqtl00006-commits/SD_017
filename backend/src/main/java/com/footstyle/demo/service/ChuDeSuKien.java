@@ -33,6 +33,8 @@ public final class ChuDeSuKien {
             "/api/auth",
             "/api/cua-hang/tinh-tien",
             "/api/tro-ly",
+            "/api/ai",
+            "/api/khach/yeu-thich",
             "/api/thong-ke",
             "/api/chat",
             "/api/ho-tro",
@@ -64,9 +66,13 @@ public final class ChuDeSuKien {
             Map.entry("/api/dia-chi", Set.of(KHACH_HANG)),
             Map.entry("/api/nhan-vien", Set.of(NHAN_VIEN)),
             Map.entry("/api/vai-tro", Set.of(NHAN_VIEN)),
+            Map.entry("/api/chi-nhanh", Set.of(NHAN_VIEN, TON_KHO)),
+            Map.entry("/api/chuyen-hang", Set.of(TON_KHO)),
             Map.entry("/api/giao-ca", Set.of(GIAO_CA)),
             Map.entry("/api/lich-lam-viec", Set.of(LICH_LAM_VIEC, GIAO_CA)),
             Map.entry("/api/ca-lam-viec", Set.of(LICH_LAM_VIEC, GIAO_CA)),
+            // hạng thành viên: tặng phiếu ưu đãi tạo thêm phiếu cá nhân (phải đứng trước /api/cai-dat)
+            Map.entry("/api/cai-dat/hang-thanh-vien", Set.of(CAI_DAT, PHIEU_GIAM_GIA)),
             // cài đặt cửa hàng (ngưỡng miễn phí vận chuyển): màn quầy, giỏ hàng tính lại phí giao
             Map.entry("/api/cai-dat", Set.of(CAI_DAT)));
 

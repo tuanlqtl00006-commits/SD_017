@@ -6,10 +6,13 @@ import { useCartStore } from '../../stores/cart'
 import { formatMoney } from '../../utils/format'
 import { useAutoRefresh } from '../../composables/useAutoRefresh'
 import TheSanPham from '../../components/shop/TheSanPham.vue'
+import NutLuuSanPham from '../../components/shop/NutLuuSanPham.vue'
+import { useSanPhamLuu } from '../../composables/useSanPhamLuu'
 
 const route = useRoute()
 const router = useRouter()
 const cartStore = useCartStore()
+const { luu, ghiDaXem } = useSanPhamLuu()
 
 const loading = ref(true)
 const product = ref(null)
@@ -57,6 +60,7 @@ async function loadProductDetail(id) {
     const res = await cuaHangService.getChiTietSanPham(id)
     if (res && res.product) {
       product.value = res.product
+      ghiDaXem(res.product.id)
       activeImage.value = res.product.anhChinh || (res.product.danhSachAnh && res.product.danhSachAnh[0]) || ''
       variants.value = res.variants || []
       discounts.value = res.discounts || {}
@@ -100,6 +104,15 @@ const sanPhamTuongTu = computed(() => {
     .sort((a, b) => Number(b.idThuongHieu === p.idThuongHieu) - Number(a.idThuongHieu === p.idThuongHieu))
     .slice(0, 4)
 })
+
+// Đã xem gần đây (không gồm sản phẩm đang mở), tối đa 4
+const daXem = computed(() =>
+  luu.daXem
+    .filter((id) => id !== product.value?.id)
+    .map((id) => tatCaSanPham.value.find((x) => x.id === id))
+    .filter(Boolean)
+    .slice(0, 4),
+)
 
 onMounted(() => {
   taiSanPhamTuongTu()
@@ -234,6 +247,12 @@ watch(
     if (quantity.value > Math.max(1, ton)) quantity.value = Math.max(1, ton)
   },
 )
+
+// Bấm yêu thích thì nhớ giá thấp nhất và tổng tồn, cùng cách tính với danh sách sản phẩm (giaBanMin, tongSoLuongTon)
+const spDeLuu = computed(() => {
+  const gia = variants.value.map((v) => Number(v.giaSauGiam) || Number(v.giaBan) || 0).filter((g) => g > 0)
+  return { ...product.value, minPrice: gia.length ? Math.min(...gia) : 0, tongSoLuongTon: variants.value.reduce((s, v) => s + (Number(v.soLuongTon) || 0), 0) }
+})
 
 // Giá gốc và giá sau giảm của biến thể đang chọn
 const currentPricing = computed(() => {
@@ -432,6 +451,7 @@ function buyNow() {
                 <div class="pd-hang">{{ brandName }}</div>
                 <h1 class="pd-ten">{{ product.ten }}</h1>
                 <div class="pd-ma">Mã sản phẩm: <strong>{{ product.ma }}</strong></div>
+                <NutLuuSanPham :sp="spDeLuu" co-chu class="mt-3" />
 
                 <!-- Khối Giá bán -->
                 <div class="pd-khoi-gia">
@@ -640,6 +660,13 @@ function buyNow() {
           </div>
           <div class="pd-tuong-tu-luoi">
             <TheSanPham v-for="sp in sanPhamTuongTu" :key="sp.id" :sp="sp" />
+          </div>
+        </section>
+
+        <section v-if="daXem.length" class="pd-tuong-tu" data-testid="pd-da-xem">
+          <div class="pd-tuong-tu-dau"><h2>Đã xem gần đây</h2></div>
+          <div class="pd-tuong-tu-luoi">
+            <TheSanPham v-for="sp in daXem" :key="sp.id" :sp="sp" />
           </div>
         </section>
       </div>

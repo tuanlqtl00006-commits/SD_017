@@ -69,6 +69,14 @@ public class GlobalExceptionHandler {
                 .body(Map.of("message", "Dữ liệu bị trùng hoặc đang được sử dụng ở nơi khác. Vui lòng tải lại trang và thử lại."));
     }
 
+    /** Hai thao tác tranh cùng dữ liệu và CSDL đã hủy một bên: chưa ghi gì, bấm lại là được. */
+    @ExceptionHandler(org.springframework.dao.ConcurrencyFailureException.class)
+    public ResponseEntity<Map<String, String>> handleTranhChap(org.springframework.dao.ConcurrencyFailureException ex) {
+        log.warn("Tranh chấp dữ liệu: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("message", "Có người khác đang thao tác trên cùng dữ liệu. Vui lòng thử lại."));
+    }
+
     /**
      * Lỗi CSDL khác (thiếu cột / thiếu bảng do CSDL cũ, mất kết nối...). Chi tiết SQL chỉ ghi vào log backend,
      * không trả nguyên văn câu SQL ra giao diện.

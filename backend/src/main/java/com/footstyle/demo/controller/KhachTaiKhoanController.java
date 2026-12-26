@@ -65,6 +65,12 @@ public class KhachTaiKhoanController {
         return kq;
     }
 
+    /** Mọi đơn của chính khách đang đăng nhập ("Đơn hàng của tôi"). */
+    @GetMapping("/don-hang")
+    public java.util.List<Map<String, Object>> donCuaToi() {
+        return cuaHangService.donCuaKhach(idKhachHienTai());
+    }
+
     /** Tra cứu đơn hàng của chính khách đang đăng nhập (đơn của người khác báo không tìm thấy). */
     @GetMapping("/don-hang/{maHoaDon}")
     public Map<String, Object> traCuuDon(@PathVariable String maHoaDon) {
@@ -84,7 +90,7 @@ public class KhachTaiKhoanController {
         if (!(tt instanceof Number n) || n.intValue() != HoaDon.CHO_XAC_NHAN) {
             throw ApiException.badRequest("Đơn hàng đã được cửa hàng xử lý nên không thể tự hủy. Vui lòng liên hệ cửa hàng.");
         }
-        hoaDonService.doiTrangThai((Integer) don.get("id"),
+        hoaDonService.khachHuyDon((Integer) don.get("id"),
                 new HoaDonTrangThaiRequest(HoaDon.DA_HUY, "Khách hủy đơn - Lý do: " + lyDo, "Khách hàng"));
         return cuaHangService.traCuuDonHangCuaKhach(maHoaDon, idKhachHienTai());
     }

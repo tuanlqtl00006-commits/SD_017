@@ -70,7 +70,7 @@ public class BanHangController {
 
     @PostMapping("/hoa-don-cho")
     public Map<String, Object> taoHoaDonCho() {
-        return hoaDonCho.tao();
+        return com.footstyle.demo.service.ThuLai.khiTrungMa(hoaDonCho::tao);
     }
 
     @DeleteMapping("/hoa-don-cho/{id}")

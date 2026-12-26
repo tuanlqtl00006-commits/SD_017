@@ -5,6 +5,7 @@
 import { computed, reactive, ref, useSlots, watch } from 'vue'
 import Select2 from '../common/Select2.vue'
 import VanChuyenLogo from '../common/VanChuyenLogo.vue'
+import VanDonGhn from './VanDonGhn.vue'
 import { BUOC_DA_HUY, BUOC_GIAO_THAT_BAI, LUONG_GIAO_HANG, LUONG_TAI_QUAY, TT, trangThaiOf } from '../../constants/hoaDon'
 import { formatGio, formatMoney, formatNgay, formatNgayGio } from '../../utils/format'
 import { moTaMucGiam } from '../../utils/hoaDonIn'
@@ -549,6 +550,8 @@ const coGiam = (x) => Number(x.giaGoc) > 0 && Number(x.donGia) < Number(x.giaGoc
         </div>
       </section>
     </div>
+
+    <VanDonGhn v-if="hd.vanDon" :van-don="hd.vanDon" :cho-khach="cheDoKhach" />
 
     <slot name="giua" />
 

@@ -42,7 +42,7 @@ class TroLyAoServiceTest {
     private final List<DotGiamGia> dots = new ArrayList<>();
     private final List<HoaDon> hoaDons = new ArrayList<>();
     private final Map<Long, Double> phanTramDot = new HashMap<>();
-    private final TroLyAoService troLy;
+    final TroLyAoService troLy; // TroLyAiServiceTest dùng lại dữ liệu mẫu này
     private final TroLyAoService.NguCanh lan = new TroLyAoService.NguCanh("Lan", "0901000001");
 
     TroLyAoServiceTest() {

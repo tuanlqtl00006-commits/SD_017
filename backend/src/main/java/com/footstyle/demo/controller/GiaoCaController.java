@@ -21,6 +21,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class GiaoCaController {
 
+    private static final Object KHOA_NHAN_CA = new Object();
+
     private final GiaoCaService service;
     private final HoaDonChoService hoaDonCho;
 
@@ -31,7 +33,10 @@ public class GiaoCaController {
 
     @PostMapping("/nhan-ca")
     public Map<String, Object> nhanCa(@RequestBody(required = false) GiaoCaService.NhanCaRequest req) {
-        return service.nhanCa(req);
+        // Cửa hàng một két: hai người bấm nhận ca cùng lúc thì xử lý lần lượt, người sau thấy ca đã mở và bị từ chối
+        synchronized (KHOA_NHAN_CA) {
+            return service.nhanCa(req);
+        }
     }
 
     @PostMapping("/ket-ca")

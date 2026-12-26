@@ -35,6 +35,7 @@ const props = defineProps({
   item: { type: Object, default: null }, // null: tạo mới; khi sửa có kèm khachHangs (lấy từ API chi tiết)
   all: { type: Array, default: () => [] }, // toàn bộ phiếu: kiểm tra trùng mã + cảnh báo phiếu trùng thời gian
   saving: { type: Boolean, default: false },
+  khachSan: { type: Array, default: () => [] }, // tạo mới cho sẵn các khách này: mở ở dạng phiếu cá nhân, đã chọn họ
   asPage: { type: Boolean, default: true }, // form luôn hiển thị như một trang (giữ prop cho nơi gọi cũ)
 })
 const emit = defineEmits(['save', 'close'])
@@ -81,7 +82,7 @@ const form = reactive(
     : {
         ma: taoMaPhieu(props.all.map((p) => p.ma)),
         ten: '',
-        hinhThuc: 'CONG_KHAI',
+        hinhThuc: props.khachSan.length ? 'CA_NHAN' : 'CONG_KHAI',
         loaiGiam: 'PHAN_TRAM',
         giaTri: '',
         giamToiDa: '',
@@ -90,7 +91,7 @@ const form = reactive(
         gioiHanMoiKhach: '',
         ngayBatDau: bayGioIso(), // mặc định: bắt đầu ngay bây giờ (đổi được)
         ngayKetThuc: '',
-        khachHangIds: [],
+        khachHangIds: [...props.khachSan],
       },
 )
 
@@ -142,6 +143,8 @@ async function loadKhachHang() {
     // Khách đã được tặng phiếu này nhưng nay không còn "đang hoạt động" vẫn phải hiện trong bảng (để thấy / giữ đúng lựa chọn cũ)
     const daCo = new Set(ds.map((k) => k.id))
     khachHangAll.value = [...ds, ...(props.item?.khachHangs ?? []).filter((k) => !daCo.has(k.id))]
+    // Khách chọn sẵn mà không còn hoạt động thì không có trong bảng: bỏ ra để không tặng nhầm người không thấy
+    if (!props.item && props.khachSan.length) form.khachHangIds = form.khachHangIds.filter((id) => daCo.has(id))
   } catch (e) {
     khachError.value = e.message || 'Không tải được danh sách khách hàng.'
   } finally {

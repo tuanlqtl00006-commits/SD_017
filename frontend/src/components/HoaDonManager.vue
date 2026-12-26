@@ -11,6 +11,7 @@ import { exportExcel } from '../utils/exportExcel'
 import DateInput from './common/DateInput.vue'
 import { TAB_TRANG_THAI, trangThaiOf } from '../constants/hoaDon'
 import HoaDonScannerModal from './hoaDon/HoaDonScannerModal.vue'
+import { chiNhanh } from '../composables/useChiNhanh'
 
 /** Màu nhãn Thanh toán: đủ = xanh lá, một phần = vàng, đã hoàn tiền = tím, chưa = xám. */
 const MAU_THANH_TOAN = { 'Đã thanh toán': 'ad-pill-green', 'Thanh toán một phần': 'ad-pill-amber', 'Đã hoàn tiền': 'ad-pill-purple' }
@@ -37,7 +38,7 @@ const TABS = TAB_TRANG_THAI
 // là "hôm nay" tự nhảy sang ngày mới và danh sách tải lại; ô người dùng đã tự chọn ngày khác thì giữ nguyên.
 const defaultFilters = () => {
   const homNay = todayIso()
-  return { maHoaDon: '', tuNgay: homNay, denNgay: homNay, loaiDon: '' }
+  return { maHoaDon: '', tuNgay: homNay, denNgay: homNay, loaiDon: '', idChiNhanh: '' }
 }
 const filters = reactive(defaultFilters())
 let homNayDangDung = filters.tuNgay
@@ -72,6 +73,7 @@ function buildParams(pageIndex, size) {
     denNgay: filters.denNgay || null,
     kenh: filters.loaiDon || null,
     trangThai: activeTab.value,
+    ...(filters.idChiNhanh ? { idChiNhanh: filters.idChiNhanh } : {}),
   }
 }
 
@@ -86,6 +88,7 @@ async function loadDem() {
         tuNgay: filters.tuNgay || null,
         denNgay: filters.denNgay || null,
         kenh: filters.loaiDon || null,
+        ...(filters.idChiNhanh ? { idChiNhanh: filters.idChiNhanh } : {}),
       },
     })
     if (seq === demSeq) dem.value = data || {}
@@ -142,7 +145,7 @@ async function load(quiet = false) {
 // Đổi bộ lọc / tab: về trang 1 rồi tải lại. Ô mã hóa đơn chờ 300ms sau khi ngừng gõ.
 let timer = null
 watch(
-  () => [filters.maHoaDon, filters.tuNgay, filters.denNgay, filters.loaiDon, activeTab.value],
+  () => [filters.maHoaDon, filters.tuNgay, filters.denNgay, filters.loaiDon, activeTab.value, filters.idChiNhanh],
   (moi, cu) => {
     clearTimeout(timer)
     const chiDoiMa = moi[0] !== cu[0] && moi.slice(1).every((v, i) => v === cu[i + 1])
@@ -226,6 +229,7 @@ async function exportFile() {
         { header: 'Ngày tạo', key: 'ngay', width: 12 },
         { header: 'Trạng thái', key: 'trangThai', width: 16 },
         { header: 'Thanh toán', key: 'thanhToan', width: 20 },
+        ...(chiNhanh.nhieu ? [{ header: 'Chi nhánh', key: 'chiNhanh', width: 24 }] : []),
       ],
       rows: rows.map((hd, i) => ({
         stt: i + 1,
@@ -239,6 +243,7 @@ async function exportFile() {
         ngay: formatNgay(hd.ngayTao),
         trangThai: trangThaiOf(hd.trangThai).label,
         thanhToan: hd.trangThaiThanhToan || '',
+        chiNhanh: hd.tenChiNhanh || '',
       })),
     })
     toast.success(`Đã xuất ${rows.length} hóa đơn ra file Excel.`)
@@ -288,6 +293,13 @@ async function exportFile() {
           <label class="ad-label" for="hd-loai">Loại đơn</label>
           <select id="hd-loai" v-model="filters.loaiDon" class="form-select ad-control">
             <option v-for="opt in dsLoaiDon" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+          </select>
+        </div>
+        <div v-if="chiNhanh.nhieu">
+          <label class="ad-label" for="hd-chi-nhanh">Chi nhánh</label>
+          <select id="hd-chi-nhanh" v-model="filters.idChiNhanh" class="form-select ad-control">
+            <option value="">Tất cả chi nhánh</option>
+            <option v-for="c in chiNhanh.ds" :key="c.id" :value="c.id">{{ c.ten }}</option>
           </select>
         </div>
         <div>
@@ -372,6 +384,7 @@ async function exportFile() {
                 <th>SĐT KH</th>
                 <th>Tổng tiền TT</th>
                 <th>Hình thức mua</th>
+                <th v-if="chiNhanh.nhieu">Chi nhánh</th>
                 <th>Ngày tạo</th>
                 <th>Trạng thái</th>
                 <th>Thanh toán</th>
@@ -380,14 +393,14 @@ async function exportFile() {
             </thead>
             <tbody>
               <tr v-if="loading">
-                <td colspan="11">
+                <td :colspan="chiNhanh.nhieu ? 12 : 11">
                   <div class="ad-empty">
                     <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Đang tải dữ liệu...
                   </div>
                 </td>
               </tr>
               <tr v-else-if="!list.length">
-                <td colspan="11">
+                <td :colspan="chiNhanh.nhieu ? 12 : 11">
                   <div class="ad-empty">Không tìm thấy hóa đơn nào phù hợp với điều kiện lọc.</div>
                 </td>
               </tr>
@@ -404,6 +417,7 @@ async function exportFile() {
                       <i class="bi" :class="hd.hinhThucMua === 'Giao tận nơi' || hd.loaiDon === 'Trực tuyến' ? 'bi-truck' : 'bi-shop'" aria-hidden="true"></i> {{ hd.hinhThucMua || (hd.loaiDon === 'Trực tuyến' ? 'Trực tuyến' : 'Mua tại quầy') }}
                     </span>
                   </td>
+                  <td v-if="chiNhanh.nhieu" class="ad-cell-wrap" data-testid="hd-ten-chi-nhanh">{{ hd.tenChiNhanh || '—' }}</td>
                   <td class="ad-nowrap">{{ formatNgay(hd.ngayTao) }}</td>
                   <td>
                     <span class="ad-pill" :class="trangThaiOf(hd.trangThai).pill">{{ trangThaiOf(hd.trangThai).label }}</span>

@@ -73,7 +73,6 @@ function phuMoi(id = null) {
     maPhieu: '', // luôn là phiếu giảm nhiều nhất do hệ thống tự áp (taiPhieu), nhân viên không chọn
     soTienGiam: null, // số tiền giảm của phiếu đã chốt (không tự cập nhật khi phiếu bị sửa)
     phieuDaAp: null, // bản chụp thông tin phiếu đang áp (giữ nguyên khi đổi sản phẩm, chỉ kiểm tra khi bấm Thanh toán)
-    giuNguyenGiamCu: false, // true nếu nhân viên chọn Hủy (giữ nguyên giảm cũ)
     khongDungPhieu: false, // true nếu nhân viên đã chọn thanh toán không dùng phiếu: không tự áp lại phiếu nào
     ghiChu: '',
     phuongThuc: 'TIEN_MAT',
@@ -400,7 +399,6 @@ async function taiPhieu() {
     h.p.maPhieu = ''
     h.p.soTienGiam = null
     h.p.phieuDaAp = null
-    h.p.giuNguyenGiamCu = false
     h.p.khongDungPhieu = false
     return
   }
@@ -418,7 +416,6 @@ async function taiPhieu() {
         h.p.maPhieu = tot.ma
         h.p.soTienGiam = Number(tot.soTienGiam)
         h.p.phieuDaAp = { ...tot, apDungDuoc: true, soTienGiam: Number(tot.soTienGiam) || 0 }
-        h.p.giuNguyenGiamCu = false
       }
     } else {
       // Đơn đã có phiếu: GIỮ NGUYÊN hoàn toàn phiếu và mức giảm đang áp khi thay đổi sản phẩm
@@ -475,7 +472,6 @@ function doiPhieuTotNhat() {
   p.maPhieu = tot.ma
   p.soTienGiam = Number(tot.soTienGiam)
   p.phieuDaAp = { ...tot, apDungDuoc: true, soTienGiam: Number(tot.soTienGiam) || 0 }
-  p.giuNguyenGiamCu = false
   p.khongDungPhieu = false
 }
 // Ghi chú dưới dòng phiếu: mua thêm bao nhiêu (tiền và số sản phẩm trong giỏ) thì hệ thống đổi sang phiếu mới giảm nhiều hơn
@@ -990,7 +986,6 @@ async function kiemTraPhieuTruocKhiThanhToan() {
     const chon = moi.find((p) => p.ma === ma)
     h.p.soTienGiam = chon ? Number(chon.soTienGiam) : 0
     h.p.phieuDaAp = chon ? { ...chon, apDungDuoc: true, soTienGiam: Number(chon.soTienGiam) || 0 } : null
-    h.p.giuNguyenGiamCu = false
     h.p.khongDungPhieu = !ma // chọn "không dùng phiếu" thì không tự áp lại phiếu nào cho đơn này
   }
   /* Phiếu đang áp bị sửa / ngừng hoạt động / hết điều kiện thì popup có 2 nút "Áp dụng" và "Hủy":
@@ -1009,7 +1004,7 @@ async function kiemTraPhieuTruocKhiThanhToan() {
     }
   }
   // Phiếu đang dùng bị sửa giá trị: ưu tiên hỏi trước khi so với phiếu khác
-  if (dangDungMa && conDung && giamNay !== giamCu && !h.p.giuNguyenGiamCu) {
+  if (dangDungMa && conDung && giamNay !== giamCu) {
     return {
       dong: [`Phiếu ${dangDungMa} vừa đổi mức giảm: ${formatMoney(giamCu)} → ${formatMoney(giamNay)}. Áp dụng mức giảm mới để thanh toán tiếp?`],
       nut: [
@@ -1022,7 +1017,6 @@ async function kiemTraPhieuTruocKhiThanhToan() {
             h.p.maPhieu = dangDungMa
             h.p.soTienGiam = giamNay
             h.p.phieuDaAp = conDung ? { ...conDung, apDungDuoc: true, soTienGiam: giamNay } : h.p.phieuDaAp
-            h.p.giuNguyenGiamCu = false
           },
         },
         { nhan: 'Hủy', quayLai: true, lam: () => {} },
@@ -1063,7 +1057,6 @@ function goPhieuDangAp() {
   hd.value.p.maPhieu = ''
   hd.value.p.soTienGiam = null
   hd.value.p.phieuDaAp = null
-  hd.value.p.giuNguyenGiamCu = false
   hd.value.p.khongDungPhieu = true
 }
 
@@ -1147,7 +1140,6 @@ async function thanhToan({ tuDong = false } = {}) {
     const res = await api.post(`/ban-hang/hoa-don-cho/${h.id}/thanh-toan`, {
       maPhieu: p.maPhieu || null,
       soTienGiam: p.maPhieu ? giamPhieu.value : null,
-      giuNguyenGiamCu: p.giuNguyenGiamCu || false,
       ghiChu: p.ghiChu?.trim() || null,
       tienMat: tienMatGui,
       chuyenKhoan: tt.value.chuyenKhoan,
@@ -1230,7 +1222,6 @@ async function thanhToan({ tuDong = false } = {}) {
             chinh: true,
             lam: () => {
               p.soTienGiam = ct.soTienGiamMoi
-              p.giuNguyenGiamCu = false
               xacNhan.value = true
             },
           },

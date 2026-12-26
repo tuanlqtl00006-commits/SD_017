@@ -1,0 +1,17 @@
+# =====================================================================
+#  KHÓA CLAUDE API CHO TRỢ LÝ AI (chat của khách và nút "Trợ lý AI" của nhân viên)
+#  File này tự được nạp khi chạy backend. SAU KHI SỬA PHẢI CHẠY LẠI BACKEND.
+#
+#   1) Vào https://platform.claude.com , đăng nhập, nạp tiền ở mục Billing (API tính tiền theo lượt, riêng với gói claude.ai).
+#   2) Mục API keys > Create key, chép khóa (bắt đầu bằng sk-ant-).
+#   3) Chép file này thành claude.properties (cùng thư mục), dán khóa vào sau dấu = ở dòng app.ai.khoa.
+#
+#  Không có khóa thì trợ lý vẫn trả lời theo luật viết sẵn như trước.
+#  CHÚ Ý: khóa là tiền của bạn. claude.properties đã có trong .gitignore, KHÔNG đẩy lên GitHub.
+# =====================================================================
+app.ai.khoa=${ANTHROPIC_API_KEY:}
+
+# Mô hình trả lời. Muốn rẻ hơn: claude-sonnet-5-6 hoặc claude-haiku-5-5
+app.ai.mo-hinh=claude-opus-5-6
+# Số câu hỏi gửi Claude tối đa mỗi ngày, hết thì trả lời theo luật
+app.ai.toi-da-moi-ngay=100

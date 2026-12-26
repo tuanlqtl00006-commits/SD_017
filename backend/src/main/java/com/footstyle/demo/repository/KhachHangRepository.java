@@ -26,6 +26,11 @@ public interface KhachHangRepository extends JpaRepository<KhachHang, Integer> {
 
     java.util.Optional<KhachHang> findFirstBySdt(String sdt);
 
+    /** Đọc khách và KHÓA dòng tới hết giao dịch (đổi điểm: bấm nhiều lần cùng lúc không tiêu quá số điểm đang có). */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT k FROM KhachHang k WHERE k.id = :id")
+    java.util.Optional<KhachHang> khoaTheoId(@Param("id") Integer id);
+
     @Query("SELECT k FROM KhachHang k WHERE k.hoTen LIKE %:keyword% OR k.sdt LIKE %:keyword% "
             + "OR k.email LIKE %:keyword% OR k.maKhachHang LIKE %:keyword% ORDER BY k.id DESC")
     List<KhachHang> searchKhachHang(@Param("keyword") String keyword);

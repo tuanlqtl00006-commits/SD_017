@@ -85,6 +85,8 @@ class PhanQuyenTest {
         assertFalse(PhanQuyen.duocPhep(NV, "GET", "/api/nhan-vien/3"));
         assertFalse(PhanQuyen.duocPhep(NV, "GET", "/api/thong-ke"), "thống kê chỉ quản lý xem");
         assertFalse(PhanQuyen.duocPhep(NV, "GET", "/api/thong-ke/tong-quan"));
+        assertFalse(PhanQuyen.duocPhep(NV, "GET", "/api/ai/trang-thai"), "trạng thái AI và AI viết mô tả chỉ quản lý");
+        assertFalse(PhanQuyen.duocPhep(NV, "POST", "/api/ai/mo-ta-san-pham"));
         assertFalse(PhanQuyen.duocPhep(NV, "GET", "/api/lich-lam-viec"), "xem lịch của mọi người là của quản lý");
         assertFalse(PhanQuyen.duocPhep(NV, "POST", "/api/lich-lam-viec"));
         assertFalse(PhanQuyen.duocPhep(NV, "DELETE", "/api/khach-hang/2"), "xóa khách hàng chỉ quản lý");
@@ -123,5 +125,15 @@ class PhanQuyenTest {
         assertFalse(PhanQuyen.duocPhep(KH, "GET", "/api/khach-hang"), "khách không xem danh sách khách hàng");
         assertFalse(PhanQuyen.duocPhep(KH, "POST", "/api/ban-hang/thanh-toan"));
         assertFalse(PhanQuyen.duocPhep(null, "GET", "/api/hoa-don"));
+    }
+
+    @Test
+    void hangThanhVien_nhanVienXem_khachXemCuaMinh_chiQuanLyCaiDat() {
+        assertTrue(PhanQuyen.duocPhep(NV, "GET", "/api/khach-hang/hang-thanh-vien"));
+        assertFalse(PhanQuyen.duocPhep(NV, "PUT", "/api/cai-dat/hang-thanh-vien"));
+        assertFalse(PhanQuyen.duocPhep(NV, "POST", "/api/cai-dat/hang-thanh-vien/tang-phieu"));
+        assertTrue(PhanQuyen.duocPhep(QL, "POST", "/api/cai-dat/hang-thanh-vien/tang-phieu"));
+        assertTrue(PhanQuyen.duocPhep(KH, "GET", "/api/khach/hang-thanh-vien"));
+        assertFalse(PhanQuyen.duocPhep(KH, "GET", "/api/khach-hang/hang-thanh-vien"), "khách không xem được hạng của người khác");
     }
 }

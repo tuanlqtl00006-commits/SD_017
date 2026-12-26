@@ -117,7 +117,7 @@ public class PhieuGiamGiaService {
 
     @Transactional
     public PhieuGiamGiaResponse sua(Integer id, PhieuGiamGiaRequest req) {
-        PhieuGiamGia p = timPhieu(id);
+        PhieuGiamGia p = khoaPhieu(id);
         List<PhieuGiamGiaKhachHang> lienKetCu = phieuKhRepo.findByIdPhieuGiamGia(id);
 
         // Chỉ phiếu còn "Sắp diễn ra" (chưa tới GIỜ bắt đầu) mới gửi mail khi sửa; xét TRƯỚC khi nạp dữ liệu mới
@@ -168,7 +168,7 @@ public class PhieuGiamGiaService {
     // Không xóa phiếu, chỉ kích hoạt / ngưng kích hoạt bằng cột trạng thái. Không cho kích hoạt lại phiếu đã hết hạn hoặc đã hết lượt.
     @Transactional
     public PhieuGiamGiaResponse doiTrangThai(Integer id) {
-        PhieuGiamGia p = timPhieu(id);
+        PhieuGiamGia p = khoaPhieu(id);
         if (dangHoatDong(p)) {
             p.setTrangThai(PhieuGiamGia.NGUNG_HOAT_DONG);
         } else {
@@ -186,6 +186,11 @@ public class PhieuGiamGiaService {
     }
 
     /* ===================== Hàm phụ ===================== */
+
+    /** Đọc phiếu để ghi: khóa dòng để không ghi đè số lượt đã dùng mà quầy / web vừa tăng. */
+    private PhieuGiamGia khoaPhieu(Integer id) {
+        return phieuRepo.khoaTheoId(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy phiếu giảm giá."));
+    }
 
     private PhieuGiamGia timPhieu(Integer id) {
         return phieuRepo.findById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy phiếu giảm giá."));

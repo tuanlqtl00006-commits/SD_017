@@ -440,24 +440,46 @@
     font-size: 1.02rem;
   }
 }
-@media (max-width: 1160px) and (min-width: 992px) {
+/* Đủ chỗ cho menu, ô tìm, yêu thích, giỏ hàng: màn laptop chỉ hiện ảnh đại diện, tên đã có trong menu tài khoản */
+@media (max-width: 1580px) and (min-width: 992px) {
   .client-app .vnb-login-text {
     display: none;
   }
   .client-app .vnb-login-pill {
     padding: 6px;
   }
+}
+@media (max-width: 1260px) and (min-width: 992px) {
+  .client-app .vnb-header-bar > .vnb-container {
+    gap: 10px !important;
+    padding-left: 18px !important;
+    padding-right: 18px !important;
+  }
+  .client-app .vnb-header-bar .vnb-nav-list {
+    gap: 2px;
+    margin-left: 0;
+  }
   .client-app .vnb-header-bar .vnb-logo {
-    height: 54px !important;
-    max-width: 200px;
+    height: 46px !important;
+    max-width: 170px;
   }
   .client-app .vnb-header-bar .vnb-search-wrap {
-    width: 210px;
-    max-width: 210px;
+    width: 168px;
+    max-width: 168px;
   }
   .client-app .vnb-header-bar .vnb-nav-link {
-    padding: 7px 10px;
-    font-size: 0.95rem;
+    padding: 7px 8px;
+    font-size: 0.93rem;
+  }
+}
+/* Thiếu chỗ thì ô tìm kiếm tự co lại, không để đầu trang tràn ngang */
+@media (min-width: 992px) {
+  .client-app .vnb-header-bar .vnb-nav-list {
+    flex-shrink: 0;
+  }
+  .client-app .vnb-header-bar .vnb-search-wrap {
+    flex-shrink: 1 !important;
+    min-width: 120px;
   }
 }
 /* Menu cuộn ngang ở màn hẹp: canh trái để mục đầu "Trang chủ" không bị cắt mất (canh giữa + tràn thì không cuộn tới được) */

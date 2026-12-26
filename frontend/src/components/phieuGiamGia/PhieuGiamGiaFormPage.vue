@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import PhieuGiamGiaFormModal from './PhieuGiamGiaFormModal.vue'
 import { cauBaoKetQuaMail, phieuGiamGiaService, theoDoiKetQuaMail } from '../../services/phieuGiamGiaService'
 import { useToast } from '../../composables/useToast'
+import { docDsId } from '../../utils/dsId'
 import { hoiXacNhan } from '../../composables/useXacNhan'
 
 // Trang riêng để thêm (/phieu-giam-gia/them) hoặc sửa (/phieu-giam-gia/:id/sua) phiếu giảm giá, giống video.
@@ -16,6 +17,9 @@ const item = ref(null)
 const all = ref([])
 const loading = ref(true)
 const saving = ref(false)
+
+// Mở từ trang Khách lâu chưa mua (?khach=1,2,3): phiếu cá nhân, chọn sẵn các khách đó
+const khachSan = computed(() => (id.value ? [] : docDsId(route.query.khach)))
 
 const back = () => router.push('/phieu-giam-gia')
 
@@ -85,6 +89,6 @@ async function save(payload) {
     <button type="button" class="ad-back" aria-label="Quay lại danh sách" @click="back">
       <i class="bi bi-arrow-left" aria-hidden="true"></i>
     </button>
-    <PhieuGiamGiaFormModal v-if="!loading" as-page :item="item" :all="all" :saving="saving" @save="save" @close="back" />
+    <PhieuGiamGiaFormModal v-if="!loading" as-page :item="item" :all="all" :saving="saving" :khach-san="khachSan" @save="save" @close="back" />
   </div>
 </template>

@@ -37,7 +37,8 @@ public class HoTroKhachController {
 
     @PostMapping("/{id}/tin-nhan")
     public Map<String, Object> gui(@PathVariable Integer id, @RequestBody(required = false) HoTroService.TinKhachRequest req) {
-        return service.guiKhach(id, req);
+        // Hỏi AI trước, ngoài giao dịch, để không giữ kết nối CSDL trong lúc chờ; null thì trợ lý trả lời theo luật
+        return service.guiKhach(id, req, service.traLoiBangAi(id, req));
     }
 
     @PostMapping("/{id}/gap-nhan-vien")

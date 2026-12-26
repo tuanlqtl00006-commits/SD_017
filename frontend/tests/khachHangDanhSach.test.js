@@ -250,6 +250,26 @@ describe('Danh sách khách hàng: hành động', () => {
     w.unmount()
   })
 
+  it('hạng thành viên đang bật: có cột, lọc được theo hạng, có trong Excel; đang tắt thì không hiện', async () => {
+    api.get.mockResolvedValue({ data: { bat: true, khach: [{ idKhachHang: 3, maHang: 'VANG', tenHang: 'Vàng', diem: 1600, tongDon: 2 }] } })
+    const w = await mo()
+    expect(w.findAll('thead th').map((t) => t.text())).toContain('Hạng')
+    expect(w.findAll('[data-testid="hang-pill"]').map((p) => p.text()).sort()).toEqual(['Thành viên', 'Thành viên', 'Vàng'])
+    await datSelect2(w, '#kh-loc-hang', 'VANG')
+    expect(maTrongBang(w)).toEqual(['KH03'])
+    await w.findAll('button').find((b) => b.text().includes('Xuất Excel')).trigger('click')
+    const opt = xuat.mock.calls[0][0]
+    expect(opt.rows).toHaveLength(1)
+    expect(opt.rows[0]).toMatchObject({ ma: 'KH03', hang: 'Vàng', diem: 1600 })
+    expect(opt.columns.map((c) => c.header)).toContain('Hạng thành viên')
+    w.unmount()
+    api.get.mockResolvedValue({ data: { bat: false, khach: [] } })
+    const tat = await mo()
+    expect(tat.findAll('thead th').map((t) => t.text())).not.toContain('Hạng')
+    expect(tat.find('#kh-loc-hang').exists()).toBe(false)
+    tat.unmount()
+  })
+
   it('tải danh sách lỗi thì báo lỗi, không vỡ trang', async () => {
     svc.getAll.mockRejectedValue(new Error('Không kết nối được máy chủ.'))
     const w = mount(KhachHangManager, { attachTo: document.body, global: { stubs: { RouterLink: true } } })

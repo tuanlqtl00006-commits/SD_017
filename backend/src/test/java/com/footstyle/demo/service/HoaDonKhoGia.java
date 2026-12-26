@@ -55,6 +55,7 @@ final class HoaDonKhoGia {
             case "save" -> a[0];
             case "findAll" -> new PageImpl<>(List.of(hd));
             case "count" -> 0L;
+            case "findTenPhuongThucThanhToan" -> "Chuyển khoản";
             case "countByKhachHang_IdAndPhieuGiamGia_IdAndTrangThaiNot" -> donKhacDungPhieu
                     + (hd.getKhachHang() != null && hd.getKhachHang().getId().equals(a[0]) && hd.getPhieuGiamGia() != null
                     && hd.getPhieuGiamGia().getId().equals(a[1]) && !a[2].equals(hd.getTrangThai()) ? 1 : 0);
@@ -98,6 +99,12 @@ final class HoaDonKhoGia {
             if ("save".equals(ten)) {
                 daLuuBienThe.add((SanPhamChiTiet) a[0]);
                 return a[0];
+            }
+            if ("congTonKho".equals(ten)) { // giống câu UPDATE cộng thẳng vào cột tồn kho
+                SanPhamChiTiet b = dong.stream().map(HoaDonChiTiet::getSanPhamChiTiet).filter(x -> x != null && x.getId().equals(a[0])).findFirst().orElseThrow();
+                b.setSoLuongTon((b.getSoLuongTon() == null ? 0 : b.getSoLuongTon()) + (Integer) a[1]);
+                daLuuBienThe.add(b);
+                return 1;
             }
             return KhoGia.KHONG_CO;
         });

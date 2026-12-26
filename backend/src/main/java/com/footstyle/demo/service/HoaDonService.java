@@ -62,6 +62,27 @@ public class HoaDonService {
         this.mailService = mailService;
     }
 
+    /** Giao Hàng Nhanh: nút gửi đơn và link tra cứu; null (test) hoặc chưa có token thì không hiện nút. */
+    private GhnClient ghn;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setGhn(GhnClient ghn) {
+        this.ghn = ghn;
+    }
+
+    /** Tồn kho theo chi nhánh. Nạp bằng setter; test dựng tay thì coi như chỉ có một chi nhánh. */
+    private KhoChiNhanh kho;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setKho(KhoChiNhanh kho) {
+        this.kho = kho;
+    }
+
+    private KhoChiNhanh kho() {
+        if (kho == null) kho = KhoChiNhanh.motChiNhanh(sanPhamChiTietRepository);
+        return kho;
+    }
+
     /** Để tìm lại giá gốc lúc bán của dòng hóa đơn (xem giaGocLucBan). Nạp bằng setter; null (test) thì dùng giá hiện tại như cũ. */
     private GiamGiaApDungService giamGiaApDungService;
 
@@ -95,12 +116,13 @@ public class HoaDonService {
     /** Điều kiện lọc dùng chung cho danh sách và bộ đếm theo trạng thái (trangThai = null: không lọc theo trạng thái). */
     private Specification<HoaDon> boLoc(String maHoaDon, LocalDate tuNgay, LocalDate denNgay,
                                         Integer loaiDon, Integer trangThai) {
-        return boLoc(maHoaDon, tuNgay, denNgay, loaiDon, trangThai, null);
+        return boLoc(maHoaDon, tuNgay, denNgay, loaiDon, trangThai, null, null);
     }
 
     /** Như trên, thêm `kenh` = TAI_QUAY / ONLINE (null: cả hai). */
     private Specification<HoaDon> boLoc(String maHoaDon, LocalDate tuNgay, LocalDate denNgay,
-                                        Integer loaiDon, Integer trangThai, String kenh) {
+                                        Integer loaiDon, Integer trangThai, String kenh, Integer idChiNhanh) {
+        boolean chinh = idChiNhanh != null && kho().chuan(idChiNhanh) == null;
         if (tuNgay != null && denNgay != null && tuNgay.isAfter(denNgay)) {
             throw ApiException.badRequest("Từ ngày phải trước hoặc cùng ngày với Đến ngày.");
         }
@@ -134,6 +156,14 @@ public class HoaDonService {
                 var taiQuay = cb.or(cb.equal(root.get("loaiDon"), HoaDon.TAI_QUAY), cb.exists(sq));
                 predicates.add(KENH_TAI_QUAY.equals(kenh) ? taiQuay : cb.not(taiQuay));
             }
+            if (idChiNhanh != null) {
+                // Chi nhánh chính = đơn không gắn chi nhánh nào khác
+                var sq = query.subquery(Integer.class);
+                var cn = sq.from(com.footstyle.demo.entity.HoaDonChiNhanh.class);
+                sq.select(cn.get("idHoaDon")).where(cb.equal(cn.get("idHoaDon"), root.get("id")),
+                        chinh ? cb.notEqual(cn.get("idChiNhanh"), idChiNhanh) : cb.equal(cn.get("idChiNhanh"), idChiNhanh));
+                predicates.add(chinh ? cb.not(cb.exists(sq)) : cb.exists(sq));
+            }
             return cb.and(predicates.toArray(new Predicate[0]));
         };
     }
@@ -144,13 +174,17 @@ public class HoaDonService {
         return demTheoTrangThai(maHoaDon, tuNgay, denNgay, loaiDon, null);
     }
 
-    @Transactional(readOnly = true)
     public Map<String, Long> demTheoTrangThai(String maHoaDon, LocalDate tuNgay, LocalDate denNgay, Integer loaiDon, String kenh) {
+        return demTheoTrangThai(maHoaDon, tuNgay, denNgay, loaiDon, kenh, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Long> demTheoTrangThai(String maHoaDon, LocalDate tuNgay, LocalDate denNgay, Integer loaiDon, String kenh, Integer idChiNhanh) {
         Map<String, Long> ketQua = new LinkedHashMap<>();
-        ketQua.put("tatCa", hoaDonRepository.count(boLoc(maHoaDon, tuNgay, denNgay, loaiDon, null, kenh)));
+        ketQua.put("tatCa", hoaDonRepository.count(boLoc(maHoaDon, tuNgay, denNgay, loaiDon, null, kenh, idChiNhanh)));
         // Mã 0..8, gồm cả 7 (tab "Hoàn tiền", chưa có đơn nào) và 8 (Giao hàng thất bại) để tab nào cũng có số
         for (int tt = HoaDon.DA_HUY; tt <= HoaDon.GIAO_THAT_BAI; tt++) {
-            ketQua.put(String.valueOf(tt), hoaDonRepository.count(boLoc(maHoaDon, tuNgay, denNgay, loaiDon, tt, kenh)));
+            ketQua.put(String.valueOf(tt), hoaDonRepository.count(boLoc(maHoaDon, tuNgay, denNgay, loaiDon, tt, kenh, idChiNhanh)));
         }
         return ketQua;
     }
@@ -175,10 +209,15 @@ public class HoaDonService {
         return getDanhSachCoLoc(maHoaDon, tuNgay, denNgay, loaiDon, trangThai, null, pageable);
     }
 
-    @Transactional(readOnly = true)
     public Page<HoaDonRequest> getDanhSachCoLoc(String maHoaDon, LocalDate tuNgay, LocalDate denNgay,
                                                 Integer loaiDon, Integer trangThai, String kenh, Pageable pageable) {
-        Specification<HoaDon> loc = boLoc(maHoaDon, tuNgay, denNgay, loaiDon, trangThai, kenh);
+        return getDanhSachCoLoc(maHoaDon, tuNgay, denNgay, loaiDon, trangThai, kenh, null, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<HoaDonRequest> getDanhSachCoLoc(String maHoaDon, LocalDate tuNgay, LocalDate denNgay,
+                                                Integer loaiDon, Integer trangThai, String kenh, Integer idChiNhanh, Pageable pageable) {
+        Specification<HoaDon> loc = boLoc(maHoaDon, tuNgay, denNgay, loaiDon, trangThai, kenh, idChiNhanh);
         Specification<HoaDon> spec = (pageable == null || pageable.getSort().isUnsorted())
                 ? sapXepMoiNhat(loc)
                 : loc;
@@ -201,8 +240,25 @@ public class HoaDonService {
             }
         }
 
+        // Tên chi nhánh chỉ ghi khi cửa hàng có từ hai chi nhánh
+        Map<Integer, String> tenCn = new java.util.HashMap<>();
+        Map<Integer, Integer> hdCn = Map.of();
+        Integer idChinh = null;
+        if (kho().nhieu()) {
+            idChinh = kho().idChinh();
+            tenCn = kho().tatCaTen();
+            hdCn = kho().hoaDonTheoChiNhanh(trang.getContent().stream().map(HoaDon::getId).toList());
+        }
+        Map<Integer, String> tenChiNhanh = tenCn;
+        Map<Integer, Integer> donCn = hdCn;
+        Integer chinh = idChinh;
+
         return trang.map(hd -> {
             HoaDonRequest request = new HoaDonRequest();
+            if (chinh != null) {
+                request.setIdChiNhanh(donCn.getOrDefault(hd.getId(), chinh));
+                request.setTenChiNhanh(tenChiNhanh.get(request.getIdChiNhanh()));
+            }
             request.setId(hd.getId());
             request.setMaHoaDon(hd.getMaHoaDon());
             request.setTenKhachHang(tenKhach(hd));
@@ -315,6 +371,11 @@ public class HoaDonService {
         info.put("ghiChu", hd.getGhiChu());
         // Đơn tại quầy không có vận chuyển: không đơn vị vận chuyển, phí 0
         info.put("donViVanChuyen", laTaiQuay(hd) ? null : hd.getDonViVanChuyen());
+        VanDonGhn vanDon = VanDonGhn.tu(dsLichSu, ghn);
+        info.put("vanDon", vanDon);
+        // GHN tới lấy hàng ở địa chỉ của ShopId (cửa hàng chính), nên đơn xuất từ chi nhánh khác không gửi qua đây được
+        info.put("duocGuiGhn", ghn != null && ghn.bat() && GhnService.duocGui(hd, vanDon) && kho().cuaHoaDon(hd.getId()) == null);
+        info.put("chiNhanh", chiNhanhCua(hd));
         info.put("ngayGiaoDuKien", hd.getNgayGiaoDuKien());
         info.put("ngayGiaoThucTe", hd.getNgayGiaoThucTe());
         info.put("tenNhanVien", hd.getNhanVien() != null ? hd.getNhanVien().getHoTen() : null);
@@ -534,13 +595,41 @@ public class HoaDonService {
     /* ===================== Đổi trạng thái ===================== */
 
     /**
+     * Hệ thống tự hủy đơn online quá hạn chuyển khoản. Khóa đơn rồi kiểm tra LẠI: tiền có thể vừa vào (đơn đã được xác nhận)
+     * hoặc khách vừa đổi sang COD ngay trước lúc này thì không hủy. true = đã hủy.
+     */
+    @Transactional
+    public boolean tuHuyQuaHan(Integer idHoaDon, HoaDonTrangThaiRequest req) {
+        HoaDon hd = hoaDonRepository.khoaTheoId(idHoaDon).orElse(null);
+        if (hd == null || !Integer.valueOf(HoaDon.CHO_XAC_NHAN).equals(hd.getTrangThai())
+                || !HoaDonSuaService.laChuyenKhoanOnline(hd.getIdPhuongThucThanhToan())) return false;
+        for (LichSuThanhToan tt : lichSuThanhToanRepository.findByHoaDon_IdOrderByThoiGianAscIdAsc(hd.getId())) {
+            if (tt.getTrangThai() != null && tt.getTrangThai() == LichSuThanhToan.DA_THANH_TOAN && soTien(tt.getSoTien()).signum() > 0) return false;
+        }
+        doiTrangThai(idHoaDon, req);
+        return true;
+    }
+
+    /** Khách tự hủy đơn: khóa đơn rồi mới xét "Chờ xác nhận", nên nhân viên vừa xác nhận xong thì khách không hủy được nữa. */
+    @Transactional
+    public void khachHuyDon(Integer idHoaDon, HoaDonTrangThaiRequest req) {
+        HoaDon hd = hoaDonRepository.khoaTheoId(idHoaDon).orElseThrow(() -> ApiException.notFound("Không tìm thấy đơn hàng."));
+        if (!Integer.valueOf(HoaDon.CHO_XAC_NHAN).equals(hd.getTrangThai())) {
+            throw ApiException.badRequest("Đơn hàng đã được cửa hàng xử lý nên không thể tự hủy. Vui lòng liên hệ cửa hàng.");
+        }
+        doiTrangThai(idHoaDon, req);
+    }
+
+    /**
      * Đổi trạng thái theo bảng luật trong {@link HoaDonLuongTrangThai}: đơn giao hàng đi 1 -> 2 -> 3 -> 4 -> 5 -> 6, đơn tại quầy đi thẳng 1 -> 6;
      * chỉ hủy được khi còn Chờ xác nhận (hoặc xử lý nốt đơn cũ ở Giao hàng thất bại).
      * Hủy đơn bắt buộc ghi lý do. Đã hủy / Đã hoàn thành / Hoàn tiền là trạng thái cuối, không đổi nữa.
      */
     @Transactional
     public Map<String, Object> doiTrangThai(Integer idHoaDon, HoaDonTrangThaiRequest req) {
-        HoaDon hd = timHoaDon(idHoaDon);
+        if (idHoaDon == null) throw ApiException.badRequest("Thiếu mã hóa đơn.");
+        HoaDon hd = hoaDonRepository.khoaTheoId(idHoaDon)
+                .orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn. Có thể hóa đơn đã bị xóa."));
         Integer moi = req == null ? null : req.trangThaiMoi();
         if (!HoaDonLuongTrangThai.hopLe(moi)) {
             throw ApiException.badRequest("Trạng thái mới không hợp lệ.");
@@ -747,27 +836,64 @@ public class HoaDonService {
      * Hai nhân viên cùng xác nhận 2 đơn tranh món cuối: lệnh trừ có điều kiện của đơn sau trả 0 -> báo lỗi, cả giao dịch bị hủy.
      */
     private void truTonKhoKhiXacNhan(HoaDon hd) {
-        Map<Integer, SanPhamChiTiet> bienThe = new LinkedHashMap<>();
-        Map<Integer, Integer> canTru = new LinkedHashMap<>();
-        for (HoaDonChiTiet ct : hoaDonChiTietRepository.findByHoaDon_IdOrderByIdAsc(hd.getId())) {
-            SanPhamChiTiet spct = ct.getSanPhamChiTiet();
-            int sl = ct.getSoLuong() == null ? 0 : ct.getSoLuong();
-            if (spct == null || spct.getId() == null || sl <= 0) continue;
-            bienThe.putIfAbsent(spct.getId(), spct);
-            canTru.merge(spct.getId(), sl, Integer::sum);
-        }
+        java.util.TreeMap<Integer, Integer> canTru = soLuongCua(hd);
         List<String> thieu = danhSachThieuHang(hd);
         if (!thieu.isEmpty()) {
             // Màn chi tiết hóa đơn bắt mã THIEU_HANG để mở popup báo hết hàng và chỉ cho hủy đơn
             throw new ApiException(org.springframework.http.HttpStatus.CONFLICT, "Không đủ hàng để xác nhận đơn: " + String.join("; ", thieu)
                     + ". Đơn vẫn ở Chờ xác nhận. Vui lòng liên hệ khách hàng và thực hiện Hủy đơn.", "THIEU_HANG", Map.of("thieu", thieu));
         }
-        for (Map.Entry<Integer, Integer> e : canTru.entrySet()) {
-            if (sanPhamChiTietRepository.truTonKho(e.getKey(), e.getValue()) == 0) {
-                SanPhamChiTiet fresh = sanPhamChiTietRepository.findById(e.getKey()).orElse(bienThe.get(e.getKey()));
-                throw ApiException.conflict("Sản phẩm " + (fresh != null ? fresh.getMaSpct() : "") + " vừa hết hàng (đơn khác vừa được xác nhận). Hãy tải lại rồi thử lại.");
-            }
+        if (!kho().truCaDon(hd.getId(), canTru)) {
+            if (!kho().nhieu()) throw ApiException.conflict("Sản phẩm trong đơn vừa hết hàng (đơn khác vừa được xác nhận). Hãy tải lại rồi thử lại.");
+            throw new ApiException(org.springframework.http.HttpStatus.CONFLICT, "Chi nhánh giao đơn không đủ hàng: " + kho().moTaPhanTan(canTru)
+                    + ". Chọn chi nhánh khác, hoặc chuyển hàng về một chi nhánh rồi xác nhận lại.", "THIEU_HANG_CHI_NHANH", null);
         }
+    }
+
+    /** Số lượng từng biến thể của đơn, xếp theo id: mọi chỗ trừ / trả kho khóa biến thể cùng một thứ tự nên không chờ vòng nhau. */
+    java.util.TreeMap<Integer, Integer> soLuongCua(HoaDon hd) {
+        java.util.TreeMap<Integer, Integer> kq = new java.util.TreeMap<>();
+        for (HoaDonChiTiet ct : hoaDonChiTietRepository.findByHoaDon_IdOrderByIdAsc(hd.getId())) {
+            SanPhamChiTiet spct = ct.getSanPhamChiTiet();
+            int sl = ct.getSoLuong() == null ? 0 : ct.getSoLuong();
+            if (spct != null && spct.getId() != null && sl > 0) kq.merge(spct.getId(), sl, Integer::sum);
+        }
+        return kq;
+    }
+
+    /**
+     * Chi nhánh của đơn cho màn chi tiết; null khi cửa hàng chỉ có một chi nhánh.
+     * { id, ten, daChon, duocDoi, luaChon: [{ id, ten, du }] }: đơn giao hàng còn Chờ xác nhận (chưa trừ kho) thì chọn được nơi giao.
+     */
+    private Map<String, Object> chiNhanhCua(HoaDon hd) {
+        if (!kho().nhieu()) return null;
+        Integer id = kho().cuaHoaDon(hd.getId());
+        boolean duocDoi = !laTaiQuay(hd) && Integer.valueOf(HoaDon.CHO_XAC_NHAN).equals(hd.getTrangThai());
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", id == null ? kho().idChinh() : id);
+        m.put("ten", kho().ten(id));
+        m.put("daChon", !duocDoi || kho().daChonChiNhanh(hd.getId()));
+        m.put("duocDoi", duocDoi);
+        if (duocDoi) {
+            Map<Integer, Integer> can = soLuongCua(hd);
+            m.put("luaChon", kho().dangHoatDong().stream().map(c -> Map.of("id", c.id(), "ten", c.ten(),
+                    "du", kho().duCaDon(c.chinh() ? null : c.id(), can))).toList());
+        }
+        return m;
+    }
+
+    /** Chọn chi nhánh giao đơn online trước khi xác nhận; null = để hệ thống tự chọn (chi nhánh chính nếu đủ hàng, không thì nơi đủ cả đơn). */
+    @Transactional
+    public Map<String, Object> chonChiNhanh(Integer idHoaDon, Integer idChiNhanh) {
+        HoaDon hd = hoaDonRepository.khoaTheoId(idHoaDon).orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn."));
+        if (laTaiQuay(hd) || !Integer.valueOf(HoaDon.CHO_XAC_NHAN).equals(hd.getTrangThai())) {
+            throw ApiException.conflict("Chỉ chọn được chi nhánh giao khi đơn còn \"Chờ xác nhận\" (xác nhận xong là đã trừ kho).");
+        }
+        if (idChiNhanh != null && kho().dangHoatDong().stream().noneMatch(c -> c.id().equals(idChiNhanh))) {
+            throw ApiException.badRequest("Chi nhánh không tồn tại hoặc đã ngừng.");
+        }
+        kho().chonChoDon(hd.getId(), idChiNhanh);
+        return getChiTietHoaDon(hd.getId());
     }
 
     /** Các sản phẩm trong đơn không đủ hàng trong kho (rỗng nếu đủ): "Tên (MÃ, kho còn X, đơn cần Y)". */
@@ -795,33 +921,18 @@ public class HoaDonService {
 
     /** Hủy đơn: trả số lượng của từng dòng hóa đơn về tồn kho biến thể (gộp các dòng cùng biến thể). */
     private void hoanTonKho(HoaDon hd) {
-        Map<Integer, SanPhamChiTiet> bienThe = new LinkedHashMap<>();
-        Map<Integer, Integer> soLuongHoan = new HashMap<>();
-        for (HoaDonChiTiet ct : hoaDonChiTietRepository.findByHoaDon_IdOrderByIdAsc(hd.getId())) {
-            SanPhamChiTiet spct = ct.getSanPhamChiTiet();
-            int sl = ct.getSoLuong() == null ? 0 : ct.getSoLuong();
-            if (spct == null || spct.getId() == null || sl <= 0) {
-                continue;
-            }
-            bienThe.putIfAbsent(spct.getId(), spct);
-            soLuongHoan.merge(spct.getId(), sl, Integer::sum);
-        }
-        for (Map.Entry<Integer, SanPhamChiTiet> e : bienThe.entrySet()) {
-            SanPhamChiTiet spct = e.getValue();
-            int ton = spct.getSoLuongTon() == null ? 0 : spct.getSoLuongTon();
-            spct.setSoLuongTon(ton + soLuongHoan.get(e.getKey()));
-            spct.setNgayCapNhat(LocalDateTime.now());
-            sanPhamChiTietRepository.save(spct);
-        }
+        // Cộng thẳng trong câu UPDATE: đọc ra rồi ghi lại sẽ làm mất số vừa bán ở máy khác. Hàng về đúng chi nhánh đã xuất.
+        Integer idCn = kho().cuaHoaDon(hd.getId());
+        soLuongCua(hd).forEach((id, sl) -> kho().cong(idCn, id, sl));
     }
 
     /**
      * Hủy hóa đơn có dùng phiếu (lượt đã trừ lúc thanh toán tại quầy / lúc khách đặt online): trả lại một lượt cho phiếu, không để âm.
      * Phiếu cá nhân thì xóa ngày sử dụng để khách dùng lại được, trừ khi khách còn đơn khác chưa hủy đang dùng phiếu này.
      * Đã hủy là trạng thái cuối nên mỗi hóa đơn chỉ hoàn một lần. Phải gọi TRƯỚC khi đổi trạng thái (hóa đơn này còn được đếm là chưa hủy).
+     * Sửa đơn làm đơn không còn đủ điều kiện phiếu cũng dùng hàm này, gọi khi đơn vẫn còn gắn phiếu.
      * Trả về đoạn ghi thêm vào lịch sử hóa đơn ("" nếu không hoàn gì).
      */
-    /** Trả lại lượt phiếu của đơn (hủy đơn; sửa đơn làm đơn không còn đủ điều kiện phiếu). Gọi khi đơn vẫn còn gắn phiếu. */
     String hoanLuotPhieu(HoaDon hd) {
         PhieuGiamGia phieu = hd.getPhieuGiamGia();
         if (phieu == null || phieu.getId() == null) {

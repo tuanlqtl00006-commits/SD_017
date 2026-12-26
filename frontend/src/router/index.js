@@ -87,6 +87,12 @@ const routes = [
         component: () => import('../components/BienTheManager.vue'),
         meta: { parent: 'Quản lý sản phẩm', title: 'Biến thể sản phẩm', roles: QL },
       },
+      {
+        path: 'san-pham/nhap-hang',
+        name: 'goi-y-nhap-hang',
+        component: () => import('../components/sanPham/GoiYNhapHangPage.vue'),
+        meta: { parent: 'Quản lý sản phẩm', title: 'Gợi ý nhập hàng', roles: QL },
+      },
       // 9 bảng thuộc tính (danh mục, thương hiệu, xuất xứ, chất liệu, độ cứng, điểm cân bằng, màu sắc, trọng lượng, chu vi)
       // dùng chung một trang; loại thuộc tính lấy từ meta.attr.
       ...THUOC_TINH_LIST.map((t) => ({
@@ -107,6 +113,12 @@ const routes = [
         name: 'khach-hang-them',
         component: () => import('../components/khachHang/KhachHangFormPage.vue'),
         meta: { parent: 'Khách hàng', parentTo: '/khach-hang', title: 'Thêm khách hàng', roles: NV },
+      },
+      {
+        path: 'khach-hang/lau-chua-mua',
+        name: 'khach-lau-chua-mua',
+        component: () => import('../components/khachHang/KhachLauChuaMuaPage.vue'),
+        meta: { parent: 'Khách hàng', parentTo: '/khach-hang', title: 'Khách lâu chưa mua', roles: QL },
       },
       {
         path: 'khach-hang/:id(\\d+)/sua',
@@ -139,6 +151,12 @@ const routes = [
         meta: { parent: 'Quản lý giảm giá', title: 'Phiếu giảm giá', roles: QL },
       },
       {
+        path: 'phieu-giam-gia/hieu-qua',
+        name: 'hieu-qua-phieu',
+        component: () => import('../components/phieuGiamGia/HieuQuaPhieuPage.vue'),
+        meta: { parent: 'Phiếu giảm giá', parentTo: '/phieu-giam-gia', title: 'Hiệu quả phiếu giảm giá', roles: QL },
+      },
+      {
         path: 'phieu-giam-gia/them',
         name: 'phieu-giam-gia-them',
         component: () => import('../components/phieuGiamGia/PhieuGiamGiaFormPage.vue'),
@@ -155,6 +173,24 @@ const routes = [
         name: 'nhan-vien',
         component: () => import('../components/NhanVienManager.vue'),
         meta: { title: 'Nhân viên', roles: QL },
+      },
+      {
+        path: 'chi-nhanh',
+        name: 'chi-nhanh',
+        component: () => import('../components/chiNhanh/ChiNhanhPage.vue'),
+        meta: { parent: 'Chi nhánh', title: 'Danh sách chi nhánh', roles: QL },
+      },
+      {
+        path: 'chi-nhanh/ton-kho',
+        name: 'chi-nhanh-ton-kho',
+        component: () => import('../components/chiNhanh/TonKhoChiNhanhPage.vue'),
+        meta: { parent: 'Chi nhánh', title: 'Tồn kho chi nhánh', roles: NV },
+      },
+      {
+        path: 'chi-nhanh/chuyen-hang',
+        name: 'chuyen-hang',
+        component: () => import('../components/chiNhanh/ChuyenHangPage.vue'),
+        meta: { parent: 'Chi nhánh', title: 'Chuyển hàng', roles: NV },
       },
       // Thêm nhân viên và xem / sửa chi tiết là trang riêng, giống video
       {
@@ -197,6 +233,24 @@ const routes = [
         name: 'cai-dat-free-ship',
         component: () => import('../components/caiDat/CaiDatFreeShipPage.vue'),
         meta: { parent: 'Cài đặt', title: 'Cài đặt free ship', roles: QL },
+      },
+      {
+        path: 'cai-dat/hang-thanh-vien',
+        name: 'cai-dat-hang-thanh-vien',
+        component: () => import('../components/caiDat/CaiDatHangPage.vue'),
+        meta: { parent: 'Cài đặt', title: 'Hạng thành viên', roles: QL },
+      },
+      {
+        path: 'cai-dat/giao-hang-nhanh',
+        name: 'cai-dat-giao-hang-nhanh',
+        component: () => import('../components/caiDat/CaiDatGhnPage.vue'),
+        meta: { parent: 'Cài đặt', title: 'Giao Hàng Nhanh', roles: QL },
+      },
+      {
+        path: 'cai-dat/tro-ly-ai',
+        name: 'cai-dat-tro-ly-ai',
+        component: () => import('../components/caiDat/CaiDatAiPage.vue'),
+        meta: { parent: 'Cài đặt', title: 'Trợ lý AI', roles: QL },
       },
       // ===== Hỗ trợ trực tuyến: chat với khách (trợ lý ảo chuyển sang) =====
       {
@@ -270,6 +324,18 @@ const routes = [
         meta: { congKhai: true, title: 'Chi tiết sản phẩm - FootStyle' },
       },
       {
+        path: 'yeu-thich',
+        name: 'shop-yeu-thich',
+        component: () => import('../views/client/YeuThichView.vue'),
+        meta: { congKhai: true, title: 'Sản phẩm yêu thích - FootStyle' },
+      },
+      {
+        path: 'so-sanh',
+        name: 'shop-so-sanh',
+        component: () => import('../views/client/SoSanhView.vue'),
+        meta: { congKhai: true, title: 'So sánh sản phẩm - FootStyle' },
+      },
+      {
         path: 'gio-hang',
         name: 'shop-cart',
         component: () => import('../views/client/CartView.vue'),
@@ -319,34 +385,10 @@ const routes = [
         meta: { congKhai: true, title: 'Tài khoản cá nhân' },
       },
       {
-        path: 'tin-tuc',
-        name: 'shop-news',
-        component: () => import('../views/client/NewsView.vue'),
-        meta: { title: 'Tin tức & Cẩm nang - FootStyle' },
-      },
-      {
-        path: 'tuyen-dung',
-        name: 'shop-recruitment',
-        component: () => import('../views/client/RecruitmentView.vue'),
-        meta: { title: 'Tuyển dụng - FootStyle' },
-      },
-      {
-        path: 'nhuong-quyen',
-        name: 'shop-franchise',
-        component: () => import('../views/client/FranchiseView.vue'),
-        meta: { title: 'Chính sách nhượng quyền - FootStyle' },
-      },
-      {
         path: 'huong-dan',
         name: 'shop-guide',
         component: () => import('../views/client/GuideView.vue'),
         meta: { title: 'Hướng dẫn & Hỗ trợ - FootStyle' },
-      },
-      {
-        path: 'gioi-thieu',
-        name: 'shop-about',
-        component: () => import('../views/client/AboutView.vue'),
-        meta: { title: 'Giới thiệu về FootStyle' },
       },
       {
         path: 'lien-he',

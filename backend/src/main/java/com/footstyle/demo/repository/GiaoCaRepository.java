@@ -17,6 +17,8 @@ public interface GiaoCaRepository extends JpaRepository<GiaoCa, Integer> {
     /** Ca đang mở lâu nhất của bất kỳ ai (cửa hàng một két tiền: chỉ một ca mở cùng lúc). */
     Optional<GiaoCa> findFirstByTrangThaiOrderByThoiGianNhanCaAsc(Integer trangThai);
 
+    List<GiaoCa> findByTrangThaiOrderByThoiGianNhanCaAsc(Integer trangThai);
+
     boolean existsByTrangThai(Integer trangThai);
 
     /** Ca giao gần nhất (để gợi ý tiền đầu ca = tiền bàn giao của ca trước). */

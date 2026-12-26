@@ -87,6 +87,13 @@ public class HoTroService {
         this.troLy = troLy;
     }
 
+    private TroLyAiService ai;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAi(TroLyAiService ai) {
+        this.ai = ai;
+    }
+
     void datDongHo(Clock dongHo) {
         this.dongHo = dongHo;
     }
@@ -148,20 +155,39 @@ public class HoTroService {
                 Integer.valueOf(HoiThoai.TRO_LY_AO).equals(h.getCheDo()) && (sauId == null || sauId <= 0) ? TroLyAoService.GOI_Y_MAC_DINH : List.of());
     }
 
+    /**
+     * Câu trả lời của AI cho tin khách sắp gửi, để đưa vào {@link #guiKhach(Integer, TinKhachRequest, TroLyAoService.TraLoi)}; null thì dùng luật.
+     * Kiểm tra tin như khi gửi thật, nên tin sai hay gửi quá nhanh không tốn lượt gọi AI. Không mở giao dịch: lúc chờ AI không giữ kết nối CSDL.
+     */
+    public TroLyAoService.TraLoi traLoiBangAi(Integer id, TinKhachRequest req) {
+        if (ai == null) return null;
+        HoiThoai h = hoiThoaiCuaKhach(id, req == null ? null : req.ma());
+        chuaDong(h);
+        String noiDung = ChatChung.noiDung(req.noiDung());
+        khongGuiQuaNhanh(h, bayGio());
+        if (!Integer.valueOf(HoiThoai.TRO_LY_AO).equals(h.getCheDo())) return null;
+        return ai.choKhach(noiDung, ChatChung.tin(tinNhanRepo, h.getId(), null));
+    }
+
     @Transactional
     public Map<String, Object> guiKhach(Integer id, TinKhachRequest req) {
+        return guiKhach(id, req, null);
+    }
+
+    /** {@code traLoiAi}: câu trả lời AI đã soạn sẵn. Trong lúc chờ AI mà cuộc chat đã chuyển cho nhân viên thì bỏ câu đó, chỉ lưu tin của khách. */
+    @Transactional
+    public Map<String, Object> guiKhach(Integer id, TinKhachRequest req, TroLyAoService.TraLoi traLoiAi) {
         HoiThoai h = hoiThoaiCuaKhach(id, req == null ? null : req.ma());
         chuaDong(h);
         String noiDung = ChatChung.noiDung(req.noiDung());
         LocalDateTime now = bayGio();
-        if (tinNhanRepo.countByIdHoiThoaiAndLoaiNguoiGuiAndThoiGianAfter(h.getId(), TinNhan.KHACH, now.minusMinutes(1)) >= SO_TIN_KHACH_MOI_PHUT) {
-            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Bạn gửi tin nhanh quá, vui lòng chờ một chút rồi gửi tiếp.", "QUA_NHIEU_YEU_CAU", null);
-        }
+        khongGuiQuaNhanh(h, now);
         List<TinNhan> moi = new ArrayList<>();
         moi.add(luuTin(h, TinNhan.KHACH, null, h.getTenKhach(), noiDung, now));
         List<String> goiY = List.of();
         if (Integer.valueOf(HoiThoai.TRO_LY_AO).equals(h.getCheDo())) {
-            TroLyAoService.TraLoi tl = troLy.traLoi(noiDung, new TroLyAoService.NguCanh(h.getTenKhach(), h.getSdtKhach()));
+            TroLyAoService.TraLoi tl = traLoiAi != null ? traLoiAi
+                    : troLy.traLoi(noiDung, new TroLyAoService.NguCanh(h.getTenKhach(), h.getSdtKhach()));
             moi.add(luuTin(h, TinNhan.TRO_LY_AO, null, TEN_TRO_LY, tl.noiDungLuu(), now));
             if (tl.chuyenNhanVien()) h.setCheDo(HoiThoai.CHO_NHAN_VIEN);
             goiY = tl.goiY();
@@ -169,6 +195,12 @@ public class HoTroService {
         h.setNgayCapNhat(now);
         hoiThoaiRepo.save(h);
         return phienKhach(h, moi, goiY);
+    }
+
+    private void khongGuiQuaNhanh(HoiThoai h, LocalDateTime now) {
+        if (tinNhanRepo.countByIdHoiThoaiAndLoaiNguoiGuiAndThoiGianAfter(h.getId(), TinNhan.KHACH, now.minusMinutes(1)) >= SO_TIN_KHACH_MOI_PHUT) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Bạn gửi tin nhanh quá, vui lòng chờ một chút rồi gửi tiếp.", "QUA_NHIEU_YEU_CAU", null);
+        }
     }
 
     @Transactional

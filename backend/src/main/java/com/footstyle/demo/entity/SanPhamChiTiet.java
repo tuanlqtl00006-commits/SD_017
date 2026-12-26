@@ -10,6 +10,8 @@ import java.time.LocalDateTime;
 @Getter
 @Setter
 @Table(name = "san_pham_chi_tiet")
+// Chỉ ghi cột thật sự đổi: sửa giá / đổi trạng thái không ghi đè số tồn mà quầy vừa trừ
+@org.hibernate.annotations.DynamicUpdate
 public class SanPhamChiTiet {
 
     @Id

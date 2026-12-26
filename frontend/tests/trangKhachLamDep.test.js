@@ -59,6 +59,7 @@ describe('Đơn hàng của tôi: xem chi tiết ngay trong trang tài khoản',
     dangNhapKhach()
     route.query = { tab: 'orders' }
     api.get.mockImplementation(async (url) => {
+      if (url === '/khach/don-hang') return { data: [{ maHoaDon: 'HD900', trangThai: 1, thanhTien: 1000, chiTiet: [] }] }
       if (url.startsWith('/khach/don-hang/')) return { data: { trangThai: 1, chiTiet: [], chiTietDon: CHI_TIET } }
       return { data: url === '/khach/tai-khoan' ? {} : [] }
     })

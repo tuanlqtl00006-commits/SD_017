@@ -26,6 +26,7 @@ import {
   soPhutGiua,
   tachNgayGio,
 } from '../../utils/ngayGio'
+import { docDsId } from '../../utils/dsId'
 import DateTimeInput from '../common/DateTimeInput.vue'
 import Select2 from '../common/Select2.vue'
 import { tuDanhSach } from '../../utils/luaChon'
@@ -439,6 +440,10 @@ async function taiDuLieu() {
       await nextTick()
       Object.keys(chamVao).forEach((k) => delete chamVao[k])
     } else {
+      // Mở từ Gợi ý nhập hàng (?bienThe=1,2,3): chọn sẵn, chỉ lấy biến thể còn chọn được
+      const dung = new Set(chonDuoc.value.map((v) => v.id))
+      const san = docDsId(route.query.bienThe).filter((id) => dung.has(id))
+      if (san.length) themVaoChon(san)
       await lamMoiMa()
     }
   } catch (e) {

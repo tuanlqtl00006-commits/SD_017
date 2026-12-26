@@ -33,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Trợ lý AI cho nhân viên (nút "Trợ lý AI" trên header trang quản trị). Giống trợ lý của khách: trả lời TỪ DỮ LIỆU THẬT,
- * không gọi dịch vụ AI bên ngoài. Phân quyền theo vai trò: doanh thu toàn cửa hàng chỉ Quản lý xem được.
+ * số liệu không gửi ra ngoài. Câu nào luật không hiểu, có khóa Claude API thì {@link TroLyAiService} nhờ Claude đoán ý rồi hỏi lại lớp này. Phân quyền theo vai trò: doanh thu toàn cửa hàng chỉ Quản lý xem được.
  * Thứ tự nhận biết: tra mã đơn -> đơn chờ xử lý -> doanh thu -> sắp hết hàng -> tồn kho -> lịch / ca -> hướng dẫn thao tác
  * -> sản phẩm, khuyến mãi, chính sách (dùng lại TroLyAoService) -> chào hỏi / không hiểu.
  */
@@ -44,6 +44,13 @@ public class TroLyNoiBoService {
     }
 
     public record TraLoi(String noiDung, List<String> goiY, List<LienKet> lienKet) {
+    }
+
+    private static final String CHUA_HIEU = "Mình chưa hiểu câu hỏi.";
+
+    /** Luật không nhận ra câu hỏi. */
+    static boolean chuaHieu(TraLoi tl) {
+        return tl.noiDung().startsWith(CHUA_HIEU);
     }
 
     static final int NGUONG_SAP_HET = 5;
@@ -109,7 +116,7 @@ public class TroLyNoiBoService {
                     goiY(nd), List.of());
         }
         if (TroLyAoService.coMot(t, " xin chao ", " chao ", " hello ", " hi ", " alo ", " giup ", " lam duoc gi ")) return loiChao(nd);
-        return new TraLoi("Mình chưa hiểu câu hỏi. Bạn thử hỏi theo các gợi ý bên dưới, ví dụ \"tồn kho Astrox 99\", \"đơn HD12\", "
+        return new TraLoi(CHUA_HIEU + " Bạn thử hỏi theo các gợi ý bên dưới, ví dụ \"tồn kho Astrox 99\", \"đơn HD12\", "
                 + "\"ai làm ca hôm nay\" hoặc \"cách giao ca\".", goiY(nd), List.of());
     }
 

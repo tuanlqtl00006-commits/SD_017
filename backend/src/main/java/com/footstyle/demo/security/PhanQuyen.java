@@ -46,6 +46,7 @@ public final class PhanQuyen {
             "/api/chat",
             "/api/tro-ly",
             "/api/hinh-anh/upload",
+            "/api/chuyen-hang",        // chỉ nhận phiếu về chi nhánh của mình; lập / hủy phiếu ChuyenHangService đòi quản lý
             "/api/lich-lam-viec/cua-toi");
 
     /** Nhân viên chỉ được XEM (GET). */
@@ -58,6 +59,7 @@ public final class PhanQuyen {
             "/api/dot-giam-gia-chi-tiet",
             "/api/phieu-giam-gia",
             "/api/vai-tro",
+            "/api/chi-nhanh",
             "/api/ca-lam-viec");
 
     /** Ngoại lệ chỉ Quản lý (dù nằm trong nhóm nhân viên dùng được ở trên). */

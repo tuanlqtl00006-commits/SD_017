@@ -93,7 +93,7 @@ class PhieuGiamGiaServiceTest {
 
         PhieuGiamGiaRepository phieuRepo = proxy(PhieuGiamGiaRepository.class, (ten, a) -> switch (ten) {
             case "findAllByOrderByIdDesc" -> phieus.stream().sorted(Comparator.comparing(PhieuGiamGia::getId).reversed()).toList();
-            case "findById" -> phieus.stream().filter(x -> x.getId().equals(a[0])).findFirst();
+            case "findById", "khoaTheoId" -> phieus.stream().filter(x -> x.getId().equals(a[0])).findFirst();
             case "existsByMaPhieuIgnoreCase" -> phieus.stream().anyMatch(x -> x.getMaPhieu().equalsIgnoreCase((String) a[0]));
             case "save" -> {
                 PhieuGiamGia x = (PhieuGiamGia) a[0];

@@ -44,6 +44,7 @@ api.interceptors.response.use(
             !url.includes('/tinh-tien') &&
             !url.includes('/chuyen-khoan') &&
             !url.includes('/chat') &&
+            !url.includes('/yeu-thich') &&
             !url.includes('/ho-tro')
         ) {
             window.dispatchEvent(new CustomEvent('footstyle:du-lieu-doi', { detail: { method, url } }));

@@ -377,6 +377,11 @@ function onQuantityInput(item, event) {
 .gh-don-gia {
   text-align: right;
 }
+.gh-gia,
+.gh-tam-tinh,
+.gh-tong strong {
+  white-space: nowrap;
+}
 .gh-gia {
   font-weight: 700;
   color: var(--ft-ink, #0f172a);

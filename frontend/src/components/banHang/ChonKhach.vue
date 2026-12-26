@@ -1,16 +1,23 @@
 <script setup>
 // Chọn khách cho hóa đơn: khách lẻ hoặc tìm theo SĐT / tên / email, có thêm nhanh khách mới.
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import api from '../../services/api'
 import BaseModal from '../common/BaseModal.vue'
 import { useLoiForm } from '../../composables/useLoiForm'
 import { useToast } from '../../composables/useToast'
 import { hoiXacNhan } from '../../composables/useXacNhan'
+import { useHangThanhVien } from '../../composables/useHangThanhVien'
+import HangPill from '../common/HangPill.vue'
 import { EMAIL, cat, chuanHoaHoTen, loiHoTen, loiSdt } from '../../utils/kiemTra'
 
 const props = defineProps({ khach: { type: Object, default: null } })
 const emit = defineEmits(['chon'])
 const toast = useToast()
+
+// Hạng thành viên của khách đang chọn: đổi khách thì tải lại (khách có thể vừa hoàn thành đơn khác)
+const { bat: coHang, tai: taiHang, hangCua } = useHangThanhVien()
+const hang = computed(() => (coHang.value && props.khach ? hangCua(props.khach.id) : null))
+watch(() => props.khach?.id, (id) => id && taiHang(), { immediate: true })
 
 const tuKhoa = ref('')
 const ketQua = ref([])
@@ -106,6 +113,7 @@ async function luuKhach() {
         <div class="fw-semibold text-truncate">{{ props.khach.hoTen }}</div>
         <small class="text-muted">{{ props.khach.sdt }} · {{ props.khach.ma }}</small>
       </div>
+      <HangPill v-if="hang" :ma="hang.maHang" :ten="hang.tenHang" :title="`${hang.diem} điểm, ${hang.tongDon} đơn hoàn thành`" />
       <button type="button" class="ad-btn ad-btn-sm" @click="emit('chon', null)">Khách lẻ</button>
     </div>
     <div v-else class="ck-tim">

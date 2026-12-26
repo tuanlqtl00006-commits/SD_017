@@ -73,6 +73,13 @@ public class ThongKeService {
         this.giaoCaRepo = giaoCaRepo;
     }
 
+    private KhoChiNhanh kho = KhoChiNhanh.motChiNhanh(null);
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setKho(KhoChiNhanh kho) {
+        this.kho = kho;
+    }
+
     void datDongHo(Clock dongHo) {
         this.dongHo = dongHo;
     }
@@ -80,6 +87,12 @@ public class ThongKeService {
     /** Mặc định 30 ngày gần nhất; tối đa 1 năm mỗi lần xem. nguong: tồn kho từ mức này trở xuống là "sắp hết" (0 - 100). */
     @Transactional(readOnly = true)
     public Map<String, Object> tongHop(LocalDate tuNgay, LocalDate denNgay, Integer nguong) {
+        return tongHop(tuNgay, denNgay, nguong, null);
+    }
+
+    /** Như trên, chỉ tính một chi nhánh khi có idChiNhanh. theoChiNhanh luôn so sánh mọi chi nhánh, và rỗng khi chỉ có một. */
+    @Transactional(readOnly = true)
+    public Map<String, Object> tongHop(LocalDate tuNgay, LocalDate denNgay, Integer nguong, Integer idChiNhanh) {
         LocalDateTime bayGio = LocalDateTime.now(dongHo);
         LocalDate den = denNgay == null ? bayGio.toLocalDate() : denNgay;
         LocalDate tu = tuNgay == null ? den.minusDays(29) : tuNgay;
@@ -93,22 +106,73 @@ public class ThongKeService {
         List<HoaDon> hoaDons = hoaDonRepo.findByTrangThaiAndNgayTaoBetween(HoaDon.HOAN_THANH, a, b);
         List<GiaoCa> giaoCas = giaoCaRepo.findByThoiGianNhanCaBetweenOrderByThoiGianNhanCaDesc(a, b);
 
+        List<Map<String, Object>> theoChiNhanh = theoChiNhanh(hoaDons);
+        List<HoaDonChiTiet> chiTiets = chiTietRepo.findByHoaDon_TrangThaiAndHoaDon_NgayTaoBetween(HoaDon.HOAN_THANH, a, b);
+        List<LichLamViec> lichs = lichRepo.findByNgayLamBetween(tu, den);
+        List<SanPhamChiTiet> sapHet;
+        java.util.function.ToIntFunction<SanPhamChiTiet> ton = ThongKeService::ton;
+        if (idChiNhanh == null || !kho.nhieu()) {
+            sapHet = spctRepo.findByTrangThaiAndSoLuongTonLessThanEqualOrderBySoLuongTonAscIdAsc(SanPhamChiTiet.HOAT_DONG, ng)
+                    .stream().filter(BanHangService::dangBan).toList();
+        } else {
+            Integer cn = kho.chuan(idChiNhanh);
+            Map<Integer, Integer> hdCn = kho.hoaDonTheoChiNhanh();
+            Map<Integer, Integer> caCn = kho.caTheoChiNhanh();
+            Map<Integer, Integer> nvCn = kho.nhanVienTheoChiNhanh();
+            hoaDons = hoaDons.stream().filter(h -> java.util.Objects.equals(hdCn.get(h.getId()), cn)).toList();
+            chiTiets = chiTiets.stream().filter(c -> c.getHoaDon() != null && java.util.Objects.equals(hdCn.get(c.getHoaDon().getId()), cn)).toList();
+            giaoCas = giaoCas.stream().filter(g -> java.util.Objects.equals(caCn.get(g.getId()), cn)).toList();
+            lichs = lichs.stream().filter(l -> l.getNhanVien() != null && java.util.Objects.equals(nvCn.get(l.getNhanVien().getId()), cn)).toList();
+            // Chi nhánh khác chỉ xét món từng chuyển tới đó, không báo "hết hàng" cả những món chưa bao giờ bán ở đó
+            java.util.Set<Integer> tungCo = cn == null ? null : kho.tonCua(cn).keySet();
+            java.util.function.ToIntFunction<SanPhamChiTiet> tonCn = kho.tonTheo(cn);
+            ton = tonCn;
+            sapHet = spctRepo.findAll().stream()
+                    .filter(c -> BanHangService.dangBan(c) && (tungCo == null || tungCo.contains(c.getId())) && tonCn.applyAsInt(c) <= ng)
+                    .sorted(Comparator.comparingInt(tonCn).thenComparing(SanPhamChiTiet::getId)).toList();
+        }
+        java.util.function.ToIntFunction<SanPhamChiTiet> soTon = ton;
+
         Map<String, Object> kq = new LinkedHashMap<>();
+        kq.put("theoChiNhanh", theoChiNhanh);
         kq.put("tuNgay", tu);
         kq.put("denNgay", den);
-        kq.put("sanPhamBanChay", sanPhamBanChay(chiTietRepo.findByHoaDon_TrangThaiAndHoaDon_NgayTaoBetween(HoaDon.HOAN_THANH, a, b)));
-        List<SanPhamChiTiet> sapHet = spctRepo.findByTrangThaiAndSoLuongTonLessThanEqualOrderBySoLuongTonAscIdAsc(SanPhamChiTiet.HOAT_DONG, ng)
-                .stream().filter(BanHangService::dangBan).toList();
+        kq.put("sanPhamBanChay", sanPhamBanChay(chiTiets));
         kq.put("nguongSapHet", ng);
         kq.put("soSapHet", sapHet.size());
-        kq.put("soHetHang", sapHet.stream().filter(c -> ton(c) <= 0).count());
-        kq.put("sapHetHang", sapHet.stream().limit(SO_SAP_HET_HIEN).map(ThongKeService::sapHetDto).toList());
+        kq.put("soHetHang", sapHet.stream().filter(c -> soTon.applyAsInt(c) <= 0).count());
+        kq.put("sapHetHang", sapHet.stream().limit(SO_SAP_HET_HIEN).map(c -> sapHetDto(c, soTon.applyAsInt(c))).toList());
         kq.put("theoPhuongThuc", theoPhuongThuc(hoaDons,
                 thanhToanRepo.findByHoaDon_TrangThaiAndHoaDon_NgayTaoBetween(HoaDon.HOAN_THANH, a, b), phuongThucRepo.findAll()));
         kq.put("theoGio", theoGio(hoaDons));
         kq.put("theoCa", theoCa(hoaDons, caRepo.findAllByOrderByGioBatDauAscIdAsc()));
-        kq.put("chuyenCan", chuyenCan(lichRepo.findByNgayLamBetween(tu, den), giaoCas, bayGio));
+        kq.put("chuyenCan", chuyenCan(lichs, giaoCas, bayGio));
         kq.put("giaoCa", giaoCa(giaoCas));
+        return kq;
+    }
+
+    /** Doanh thu + số đơn hoàn thành của từng chi nhánh, chi nhánh chính đứng đầu; rỗng khi chỉ có một chi nhánh. */
+    private List<Map<String, Object>> theoChiNhanh(List<HoaDon> hoaDons) {
+        if (!kho.nhieu()) return List.of();
+        Map<Integer, Integer> hdCn = kho.hoaDonTheoChiNhanh();
+        Integer chinh = kho.idChinh();
+        Map<Integer, long[]> tong = new java.util.TreeMap<>(Comparator.comparing((Integer id) -> !id.equals(chinh)).thenComparing(id -> id));
+        kho.dangHoatDong().forEach(c -> tong.put(c.id(), new long[2]));
+        for (HoaDon h : hoaDons) {
+            long[] x = tong.computeIfAbsent(hdCn.getOrDefault(h.getId(), chinh), k -> new long[2]); // chi nhánh đã ngừng vẫn hiện nếu có đơn
+            x[0]++;
+            x[1] += tien(DoanhThu.cua(h));
+        }
+        Map<Integer, String> ten = kho.tatCaTen();
+        List<Map<String, Object>> kq = new ArrayList<>();
+        tong.forEach((id, x) -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", id);
+            m.put("ten", ten.get(id));
+            m.put("soDon", x[0]);
+            m.put("doanhThu", x[1]);
+            kq.add(m);
+        });
         return kq;
     }
 
@@ -159,7 +223,7 @@ public class ThongKeService {
         return c.getSoLuongTon() == null ? 0 : c.getSoLuongTon();
     }
 
-    private static Map<String, Object> sapHetDto(SanPhamChiTiet c) {
+    private static Map<String, Object> sapHetDto(SanPhamChiTiet c, int tonKho) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", c.getId());
         m.put("ma", c.getMaSpct());
@@ -167,7 +231,7 @@ public class ThongKeService {
         m.put("tenSanPham", c.getSanPham().getTenSanPham());
         m.put("thuongHieu", c.getSanPham().getThuongHieu() == null ? null : c.getSanPham().getThuongHieu().getTen());
         m.put("phanLoai", BanHangService.phanLoai(c));
-        m.put("tonKho", ton(c));
+        m.put("tonKho", tonKho);
         return m;
     }
 

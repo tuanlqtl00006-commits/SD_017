@@ -158,6 +158,7 @@ async function handleSearch() {
     const local = err?.status == null && so ? traCuuLocal(code, so) : null
     if (local) orderResult.value = local
     else if (err?.status == null) searchError.value = err?.message || 'Không kết nối được máy chủ.'
+    else if (err.status !== 404) searchError.value = err.status >= 500 ? 'Máy chủ đang gặp sự cố, bạn thử lại sau ít phút.' : err.message // không phải "không có đơn"
     else if (!so) searchError.value = `Không tìm thấy đơn hàng "${code}". Vui lòng kiểm tra lại mã đơn.`
     else searchError.value = `Không tìm thấy đơn hàng "${code}" với số điện thoại này. Vui lòng kiểm tra lại mã đơn và số điện thoại đặt hàng.`
   } finally {

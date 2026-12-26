@@ -7,12 +7,16 @@ import api from '../../services/api'
 import { hoiXacNhan } from '../../composables/useXacNhan'
 import { loiMatKhau, nhapSoDienThoai } from '../../utils/kiemTra'
 import { formatMoney, formatNgayGio } from '../../utils/format'
-import { docDonHang, ghiDonHang, dongBoTrangThaiDon } from '../../utils/donHangLocal'
+import { docDonHang, ghiDonHang, dongBoTrangThaiDon, nhanDonTuMayChu } from '../../utils/donHangLocal'
+import { muaLaiDon } from '../../utils/muaLai'
+import { useCartStore } from '../../stores/cart'
+import { useToast } from '../../composables/useToast'
 import { khachDiaChiService } from '../../services/khachDiaChiService'
 import DiaChiHanhChinhSelect from '../../components/common/DiaChiHanhChinhSelect.vue'
 import ConfirmDialog from '../../components/common/ConfirmDialog.vue'
 import HoaDonNoiDung from '../../components/hoaDon/HoaDonNoiDung.vue'
 import SuaGiaoHangModal from '../../components/hoaDon/SuaGiaoHangModal.vue'
+import HangThanhVienThe from '../../components/khachHang/HangThanhVienThe.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -208,16 +212,45 @@ async function dongBoDon(ds) {
   ]
 }
 
+// Danh sách đơn lấy từ máy chủ, nên đăng nhập ở máy nào cũng thấy đủ đơn (kể cả đơn mua tại quầy có ghi tên mình).
+// Máy chủ không trả được thì dùng bản lưu trên máy và hỏi trạng thái từng đơn như trước.
+async function taiDon() {
+  try {
+    const ds = (await api.get('/khach/don-hang')).data
+    if (!Array.isArray(ds)) throw new Error('Danh sách đơn không đúng dạng')
+    orders.value = nhanDonTuMayChu(ds)
+  } catch {
+    await dongBoDon(docDonHang())
+  }
+}
+
 async function loadOrders() {
-  orders.value = docDonHang()
-  await dongBoDon(orders.value)
+  if (!orders.value.length) orders.value = docDonHang()
+  await taiDon()
+}
+
+// Mua lại đơn cũ: thêm vào giỏ theo giá và tồn kho hiện tại
+const dangMuaLai = ref('')
+async function muaLai(order) {
+  if (dangMuaLai.value) return
+  dangMuaLai.value = order.maHoaDon
+  const toast = useToast()
+  try {
+    const kq = await muaLaiDon(order.items, useCartStore())
+    if (kq.thieu.length) toast.error(kq.thieu.join('; ') + '.', 'Không thêm đủ các món', 7000)
+    if (!kq.daThem) return
+    toast.success(kq.doiGia ? 'Giá tính theo giá hiện tại, có thể khác lúc bạn mua trước.' : 'Các món trong đơn đã vào giỏ hàng.', `Đã thêm lại đơn ${order.maHoaDon}`)
+    router.push('/shop/gio-hang')
+  } finally {
+    dangMuaLai.value = ''
+  }
 }
 
 async function lamMoiDonHang() {
   if (maDonDangXem.value) {
     await taiChiTietDonNgam()
   }
-  await dongBoDon(docDonHang())
+  await taiDon()
 }
 
 // Đang xem tab Đơn hàng: cửa hàng xác nhận / giao đơn thì trạng thái tự đổi, khách không phải F5
@@ -653,6 +686,8 @@ async function guiLaiMailThanhToan(ma) {
 
         <!-- Cột Nội dung Tab -->
         <div :class="activeTab === 'orders' ? 'col-12' : 'col-lg-9'">
+          <HangThanhVienThe v-if="activeTab === 'profile'" />
+
           <!-- TAB 1: HỒ SƠ CÁ NHÂN (USE CASE 5) -->
           <div v-if="activeTab === 'profile'" class="card border-0 shadow-sm rounded-4 p-4">
             <h5 class="fw-bold mb-3 text-dark d-flex align-items-center gap-2">
@@ -855,6 +890,7 @@ async function guiLaiMailThanhToan(ma) {
                     <i class="bi bi-receipt text-primary"></i>
                     <strong class="ac-order-code">{{ order.maHoaDon }}</strong>
                     <span class="ac-order-date"><i class="bi bi-clock me-1"></i>{{ formatNgayGio(order.ngayTao) }}</span>
+                    <span v-if="order.taiQuay" class="ac-order-date">Mua tại quầy</span>
                   </div>
                   <span class="ac-status" :class="statusClass(order.trangThai)">
                     <i class="bi me-1" :class="statusIcon(order.trangThai)"></i>{{ order.trangThaiText }}
@@ -895,6 +931,16 @@ async function guiLaiMailThanhToan(ma) {
                       @click="cancelOrder(order.maHoaDon)"
                     >
                       <i class="bi bi-x-circle me-1"></i>Hủy đơn
+                    </button>
+                    <button
+                      v-if="order.trangThai >= 3"
+                      type="button"
+                      class="btn btn-outline-primary btn-sm rounded-pill px-3"
+                      data-testid="ac-mua-lai"
+                      :disabled="!!dangMuaLai"
+                      @click="muaLai(order)"
+                    >
+                      <i class="bi bi-arrow-repeat me-1"></i>{{ dangMuaLai === order.maHoaDon ? 'Đang thêm…' : 'Mua lại' }}
                     </button>
                     <button
                       type="button"

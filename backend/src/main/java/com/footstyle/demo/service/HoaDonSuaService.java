@@ -122,7 +122,7 @@ public class HoaDonSuaService {
     @Transactional
     public Map<String, Object> suaDon(Integer id, SuaDonRequest req) {
         NguoiDung nd = XacThuc.nhanVien();
-        HoaDon hd = hoaDonRepo.findById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn."));
+        HoaDon hd = hoaDonRepo.khoaTheoId(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn."));
         if (!Integer.valueOf(HoaDon.GIAO_HANG).equals(hd.getLoaiDon()) || !Integer.valueOf(HoaDon.CHO_XAC_NHAN).equals(hd.getTrangThai())) {
             throw ApiException.conflict("Chỉ sửa được đơn giao hàng đang \"Chờ xác nhận\".");
         }
@@ -332,7 +332,7 @@ public class HoaDonSuaService {
     @Transactional
     public Map<String, Object> suaThongTinGiaoHang(Integer id, SuaGiaoHangRequest req) {
         NguoiDung nd = XacThuc.nhanVien();
-        HoaDon hd = hoaDonRepo.findById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn."));
+        HoaDon hd = hoaDonRepo.khoaTheoId(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn."));
         suaGiaoHang(hd, req, nd.hoTen() == null ? "Nhân viên" : nd.hoTen(), false);
         return hoaDonService.getChiTietHoaDon(hd.getId());
     }
@@ -340,7 +340,7 @@ public class HoaDonSuaService {
     /** Khách tự đổi thông tin giao hàng của đơn mình (nơi gọi đã kiểm tra đơn thuộc khách đang đăng nhập). */
     @Transactional
     public void khachSuaThongTinGiaoHang(Integer idHoaDon, SuaGiaoHangRequest req) {
-        HoaDon hd = hoaDonRepo.findById(idHoaDon).orElseThrow(() -> ApiException.notFound("Không tìm thấy đơn hàng."));
+        HoaDon hd = hoaDonRepo.khoaTheoId(idHoaDon).orElseThrow(() -> ApiException.notFound("Không tìm thấy đơn hàng."));
         suaGiaoHang(hd, req, "Khách hàng", true);
     }
 
@@ -435,6 +435,19 @@ public class HoaDonSuaService {
         return "Tổng tiền không đổi";
     }
 
+    /** Tồn kho theo chi nhánh. Nạp bằng setter; test dựng tay thì coi như chỉ có một chi nhánh. */
+    private KhoChiNhanh kho;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setKho(KhoChiNhanh kho) {
+        this.kho = kho;
+    }
+
+    private KhoChiNhanh kho() {
+        if (kho == null) kho = KhoChiNhanh.motChiNhanh(spctRepo);
+        return kho;
+    }
+
     /** Kiểm tra các sản phẩm trong đơn có đủ hàng trong kho không (rỗng nếu đủ hàng). */
     public List<String> danhSachThieuHang(HoaDon hd) {
         return hoaDonService.danhSachThieuHang(hd);
@@ -442,22 +455,12 @@ public class HoaDonSuaService {
 
     /** Trừ tồn kho có điều kiện cho các sản phẩm trong đơn. */
     public void truTonKho(HoaDon hd) {
-        Map<Integer, Integer> canTru = new LinkedHashMap<>();
-        Map<Integer, SanPhamChiTiet> bienThe = new LinkedHashMap<>();
-        for (HoaDonChiTiet ct : chiTietRepo.findByHoaDon_IdOrderByIdAsc(hd.getId())) {
-            SanPhamChiTiet spct = ct.getSanPhamChiTiet();
-            int sl = ct.getSoLuong() == null ? 0 : ct.getSoLuong();
-            if (spct == null || spct.getId() == null || sl <= 0) continue;
-            bienThe.putIfAbsent(spct.getId(), spct);
-            canTru.merge(spct.getId(), sl, Integer::sum);
-        }
-        for (Map.Entry<Integer, Integer> e : canTru.entrySet()) {
-            if (spctRepo.truTonKho(e.getKey(), e.getValue()) == 0) {
-                SanPhamChiTiet fresh = spctRepo.findById(e.getKey()).orElse(bienThe.get(e.getKey()));
-                int ton = fresh == null || fresh.getSoLuongTon() == null ? 0 : fresh.getSoLuongTon();
-                throw ApiException.conflict("Sản phẩm " + (fresh != null ? fresh.getMaSpct() : "") + " không đủ tồn kho (kho còn " + ton + ", đơn cần " + e.getValue() + ").");
-            }
-        }
+        java.util.TreeMap<Integer, Integer> canTru = hoaDonService.soLuongCua(hd);
+        if (kho().truCaDon(hd.getId(), canTru)) return;
+        List<String> thieu = danhSachThieuHang(hd);
+        throw ApiException.conflict(thieu.isEmpty() && kho().nhieu()
+                ? "Chi nhánh giao đơn không đủ hàng: " + kho().moTaPhanTan(canTru) + ". Chọn chi nhánh khác, hoặc chuyển hàng về một chi nhánh rồi thử lại."
+                : "Sản phẩm trong đơn không đủ tồn kho" + (thieu.isEmpty() ? "" : ": " + String.join("; ", thieu)) + ".");
     }
 
     /**
@@ -465,29 +468,14 @@ public class HoaDonSuaService {
      * thì hoàn lại các món vừa trừ và trả về false thay vì ném lỗi (tránh rollback lịch sử thanh toán của khách).
      */
     private boolean thuTruTonKho(HoaDon hd) {
-        Map<Integer, Integer> canTru = new LinkedHashMap<>();
-        for (HoaDonChiTiet ct : chiTietRepo.findByHoaDon_IdOrderByIdAsc(hd.getId())) {
-            SanPhamChiTiet spct = ct.getSanPhamChiTiet();
-            int sl = ct.getSoLuong() == null ? 0 : ct.getSoLuong();
-            if (spct == null || spct.getId() == null || sl <= 0) continue;
-            canTru.merge(spct.getId(), sl, Integer::sum);
-        }
-        List<Map.Entry<Integer, Integer>> daTru = new ArrayList<>();
-        for (Map.Entry<Integer, Integer> e : canTru.entrySet()) {
-            if (spctRepo.truTonKho(e.getKey(), e.getValue()) == 0) {
-                for (Map.Entry<Integer, Integer> d : daTru) spctRepo.congTonKho(d.getKey(), d.getValue());
-                return false;
-            }
-            daTru.add(e);
-        }
-        return true;
+        return kho().truCaDon(hd.getId(), hoaDonService.soLuongCua(hd));
     }
 
     /** Đơn online chuyển khoản: nhân viên đối chiếu sao kê rồi xác nhận đã nhận đủ tiền (ghi khoản đã thanh toán). */
     @Transactional
     public Map<String, Object> xacNhanThanhToan(Integer id, XacNhanThanhToanRequest req) {
         NguoiDung nd = XacThuc.nhanVien();
-        HoaDon hd = hoaDonRepo.findById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn."));
+        HoaDon hd = hoaDonRepo.khoaTheoId(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn."));
         if (!Integer.valueOf(HoaDon.GIAO_HANG).equals(hd.getLoaiDon()) || !laChuyenKhoanOnline(hd.getIdPhuongThucThanhToan())) {
             throw ApiException.conflict("Chỉ xác nhận chuyển khoản cho đơn online khách chọn chuyển khoản hoặc quét mã.");
         }
@@ -555,7 +543,7 @@ public class HoaDonSuaService {
     @Transactional
     public Map<String, Object> adminDoiSangCod(Integer id) {
         NguoiDung nd = XacThuc.nhanVien();
-        HoaDon hd = hoaDonRepo.findById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn."));
+        HoaDon hd = hoaDonRepo.khoaTheoId(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn."));
         if (!Integer.valueOf(HoaDon.GIAO_HANG).equals(hd.getLoaiDon()) || !laChuyenKhoanOnline(hd.getIdPhuongThucThanhToan())) {
             throw ApiException.conflict("Chỉ đổi sang COD cho đơn online chọn thanh toán chuyển khoản hoặc quét mã.");
         }
@@ -590,7 +578,7 @@ public class HoaDonSuaService {
     @Transactional
     public Map<String, Object> xacNhanTienCod(Integer id) {
         NguoiDung nd = XacThuc.nhanVien();
-        HoaDon hd = hoaDonRepo.findById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn."));
+        HoaDon hd = hoaDonRepo.khoaTheoId(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn."));
         if (!Integer.valueOf(HoaDon.GIAO_HANG).equals(hd.getLoaiDon())) {
             throw ApiException.conflict("Chỉ xác nhận tiền COD cho đơn giao hàng.");
         }
@@ -636,7 +624,7 @@ public class HoaDonSuaService {
     @Transactional
     public Map<String, Object> baoHetHang(Integer id) {
         NguoiDung nd = XacThuc.nhanVien();
-        HoaDon hd = hoaDonRepo.findById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn."));
+        HoaDon hd = hoaDonRepo.khoaTheoId(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn."));
         if (!Integer.valueOf(HoaDon.GIAO_HANG).equals(hd.getLoaiDon()) || !Integer.valueOf(HoaDon.CHO_XAC_NHAN).equals(hd.getTrangThai())) {
             throw ApiException.conflict("Chỉ báo hết hàng cho đơn giao hàng đang \"Chờ xác nhận\".");
         }
@@ -668,7 +656,7 @@ public class HoaDonSuaService {
     @Transactional
     public Map<String, Object> xacNhanHoanTien(Integer id, XacNhanThanhToanRequest req) {
         NguoiDung nd = XacThuc.nhanVien();
-        HoaDon hd = hoaDonRepo.findById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn."));
+        HoaDon hd = hoaDonRepo.khoaTheoId(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn."));
         int tt = hd.getTrangThai() == null ? HoaDon.CHO_XAC_NHAN : hd.getTrangThai();
         if (tt != HoaDon.DA_HUY) {
             throw ApiException.conflict("Chỉ xác nhận hoàn tiền cho đơn đã hủy có tiền thanh toán của khách.");
@@ -730,7 +718,7 @@ public class HoaDonSuaService {
     @Transactional
     public String ghiNhanChuyenKhoanTuDong(String maHoaDon, long soTien, String maGiaoDich, String noiDung) {
         if (maHoaDon == null || soTien <= 0) return "Bỏ qua: thiếu mã đơn hoặc số tiền.";
-        HoaDon hd = hoaDonRepo.findFirstByMaHoaDonIgnoreCase(maHoaDon.trim()).orElse(null);
+        HoaDon hd = hoaDonRepo.khoaTheoMa(maHoaDon.trim()).orElse(null);
         if (hd == null) return "Bỏ qua: không có đơn " + maHoaDon;
         if (!Integer.valueOf(HoaDon.GIAO_HANG).equals(hd.getLoaiDon()) || !laChuyenKhoanOnline(hd.getIdPhuongThucThanhToan())) {
             return "Bỏ qua: đơn " + hd.getMaHoaDon() + " không phải đơn chuyển khoản hoặc quét mã online.";
@@ -821,6 +809,17 @@ public class HoaDonSuaService {
                 lsXn.setMoTa("Tự động xác nhận đơn sau khi nhận đủ tiền chuyển khoản VietQR");
                 lichSuRepo.save(lsXn);
                 daTuDongXacNhan = true;
+            } else if (kho().nhieu() && danhSachThieuHang(hd).isEmpty()) {
+                // Cửa hàng vẫn đủ hàng nhưng nằm ở nhiều chi nhánh: việc nội bộ, không báo khách hết hàng
+                LichSuHoaDon lsCn = new LichSuHoaDon();
+                lsCn.setHoaDon(hd);
+                lsCn.setHanhDong("Chờ gom hàng");
+                lsCn.setNguoiThaoTac("Hệ thống");
+                lsCn.setThoiGian(luc);
+                String o = "Đã nhận đủ tiền nhưng chưa chi nhánh nào đủ cả đơn: " + kho().moTaPhanTan(hoaDonService.soLuongCua(hd))
+                        + ". Chuyển hàng về một chi nhánh rồi xác nhận đơn.";
+                lsCn.setMoTa(o.length() > 480 ? o.substring(0, 480) : o);
+                lichSuRepo.save(lsCn);
             } else {
                 // Tranh chấp đồng thời: ngay lúc tiền về thì tại quầy vừa lấy món cuối -> giữ đơn Chờ xác nhận, không mất giao dịch tiền
                 List<String> thieu = danhSachThieuHang(hd);

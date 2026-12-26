@@ -15,7 +15,10 @@ import BaseModal from './common/BaseModal.vue'
 import { exportExcel } from '../utils/exportExcel'
 
 const toast = useToast()
-const hoaDon = ref([])
+const hoaDonTai = ref([])
+// Lọc theo chi nhánh (chỉ có khi cửa hàng mở từ hai chi nhánh); đơn không ghi chi nhánh là của chi nhánh chính nên máy chủ luôn ghi đủ
+const idChiNhanh = ref('')
+const hoaDon = computed(() => (idChiNhanh.value ? hoaDonTai.value.filter((h) => h.idChiNhanh === idChiNhanh.value) : hoaDonTai.value))
 const loading = ref(true)
 const homNay = ref(todayIso())
 
@@ -89,7 +92,7 @@ async function load(ngam = false, { kemGd3 = true } = {}) {
       if (lan !== lanTaiHd) return
       tatCa.push(...(tiep?.data?.content ?? []))
     }
-    hoaDon.value = tatCa.filter((h) => !laHoaDonCho(h))
+    hoaDonTai.value = tatCa.filter((h) => !laHoaDonCho(h))
     daTai = khoangTai
     homNay.value = todayIso()
   } catch (e) {
@@ -159,6 +162,7 @@ function datLaiBoLoc() {
   donViChon.value = ''
   thuongHieuChon.value = ''
   tuKhoaSp.value = ''
+  idChiNhanh.value = ''
 }
 
 /* ----- Validate khoảng thời gian Tự chọn & các case khó ----- */
@@ -410,7 +414,7 @@ async function taiGd3() {
   const lan = ++lanTai
   try {
     const { tuNgay, denNgay } = khoangGd3.value
-    const res = await api.get('/thong-ke', { params: { tuNgay, denNgay } })
+    const res = await api.get('/thong-ke', { params: { tuNgay, denNgay, ...(idChiNhanh.value ? { idChiNhanh: idChiNhanh.value } : {}) } })
     if (lan !== lanTai) return
     gd3.value = res?.data && typeof res.data === 'object' ? res.data : {}
     loiGd3.value = ''
@@ -420,7 +424,15 @@ async function taiGd3() {
     if (lan === lanTai) dangTaiGd3.value = false
   }
 }
-watch(() => [khoangGd3.value.tuNgay, khoangGd3.value.denNgay], taiGd3)
+watch(() => [khoangGd3.value.tuNgay, khoangGd3.value.denNgay, idChiNhanh.value], taiGd3)
+
+// Doanh thu từng chi nhánh trong khoảng ngày (luôn đủ mọi chi nhánh để so sánh, không theo ô lọc chi nhánh)
+const theoChiNhanh = computed(() => {
+  const ds = Array.isArray(gd3.value.theoChiNhanh) ? gd3.value.theoChiNhanh : []
+  const tong = ds.reduce((s, c) => s + Number(c.doanhThu || 0), 0)
+  return ds.map((c) => ({ ...c, pct: phanTram(c.doanhThu, tong) }))
+})
+const tenChiNhanhChon = computed(() => theoChiNhanh.value.find((c) => c.id === idChiNhanh.value)?.ten || '')
 
 const banChayGoc = computed(() => (Array.isArray(gd3.value.sanPhamBanChay) ? gd3.value.sanPhamBanChay : []))
 const sapHetGoc = computed(() => (Array.isArray(gd3.value.sapHetHang) ? gd3.value.sapHetHang : []))
@@ -567,7 +579,7 @@ function xuatExcel() {
     if (Math.abs(p) < 0.05) return '0%'
     return `${p > 0 ? '+' : ''}${String(Math.round(p * 10) / 10).replace('.', ',')}%`
   }
-  const phuDeChung = `Kỳ thống kê: ${moTaKhoang.value}  |  Thương hiệu: ${thuongHieuChon.value || 'Tất cả thương hiệu'}  |  Từ khóa: ${tuKhoaSp.value || 'Không lọc'}  |  Ngày xuất: ${formatDate(homNay.value)}`
+  const phuDeChung = `Kỳ thống kê: ${moTaKhoang.value}${tenChiNhanhChon.value ? `  |  Chi nhánh: ${tenChiNhanhChon.value}` : ''}  |  Thương hiệu: ${thuongHieuChon.value || 'Tất cả thương hiệu'}  |  Từ khóa: ${tuKhoaSp.value || 'Không lọc'}  |  Ngày xuất: ${formatDate(homNay.value)}`
   const nhanKyTruoc = ky.value ? `${formatDate(ky.value.tu)} – ${formatDate(ky.value.den)}` : 'Không áp dụng'
 
   const dsCot = tatCaCot.value.length ? tatCaCot.value : cot.value
@@ -724,6 +736,21 @@ function xuatExcel() {
         pct: tongTienPt.value > 0 ? '100%' : '0%',
       },
     },
+    ...(theoChiNhanh.value.length > 1
+      ? [{
+          sheetName: 'Theo chi nhánh',
+          title: 'DOANH THU THEO CHI NHÁNH',
+          subtitle: phuDeChung,
+          columns: [
+            C('STT', 'stt', 8, { align: 'center' }),
+            C('Chi nhánh', 'ten', 32),
+            C('Số đơn hoàn thành', 'so', 20, { number: true }),
+            C('Doanh thu thực tế (₫)', 'v', 24, { money: true }),
+            C('Tỷ trọng DT (%)', 'pct', 18, { align: 'right' }),
+          ],
+          rows: theoChiNhanh.value.map((c, idx) => ({ stt: idx + 1, ten: c.ten, so: Number(c.soDon) || 0, v: Number(c.doanhThu) || 0, pct: pct(c.pct) })),
+        }]
+      : []),
     {
       sheetName: 'Theo loại đơn',
       title: 'V. DOANH THU THEO KÊNH / LOẠI ĐƠN HÀNG',
@@ -916,6 +943,7 @@ const mauTyLe = (v) => (v === null ? '' : v >= 90 ? 'tk-tot' : v >= 70 ? 'tk-vua
             <h2 class="ad-card-title m-0">Tổng quan cửa hàng</h2>
             <p class="tk-status-line mb-0 mt-1" data-test="tk-mo-ta">
               Khoảng thời gian: <strong>{{ moTaKhoang }}</strong>
+              <span v-if="tenChiNhanhChon"> · Chi nhánh: <strong>{{ tenChiNhanhChon }}</strong></span>
               <span v-if="thuongHieuChon"> · Thương hiệu: <strong>{{ thuongHieuChon }}</strong></span>
               <span v-if="tuKhoaSp"> · Từ khóa: <strong>"{{ tuKhoaSp }}"</strong></span>
             </p>
@@ -981,6 +1009,14 @@ const mauTyLe = (v) => (v === null ? '' : v >= 90 ? 'tk-tot' : v >= 70 ? 'tk-vua
             <option value="ngày">Theo ngày</option>
             <option value="tuần">Theo tuần</option>
             <option value="tháng">Theo tháng</option>
+          </select>
+        </div>
+
+        <div v-if="theoChiNhanh.length > 1" class="tk-field">
+          <label for="tk-chi-nhanh" class="ad-label">Chi nhánh</label>
+          <select id="tk-chi-nhanh" v-model="idChiNhanh" class="form-select ad-control">
+            <option value="">Tất cả chi nhánh</option>
+            <option v-for="c in theoChiNhanh" :key="c.id" :value="c.id">{{ c.ten }}</option>
           </select>
         </div>
 
@@ -1057,6 +1093,18 @@ const mauTyLe = (v) => (v === null ? '' : v >= 90 ? 'tk-tot' : v >= 70 ? 'tk-vua
         </component>
       </div>
     </div>
+
+    <!-- Doanh thu từng chi nhánh: chỉ hiện khi cửa hàng có từ hai chi nhánh -->
+    <section v-if="theoChiNhanh.length > 1" class="ad-card tk-section-card mb-0" data-test="tk-theo-chi-nhanh">
+      <h3 class="tk-sec-title">Doanh thu theo chi nhánh</h3>
+      <p v-if="khoangGd3.catBot" class="tk-sec-sub">Tính trong 1 năm gần nhất.</p>
+      <div v-for="c in theoChiNhanh" :key="c.id" class="mb-3">
+        <div class="d-flex justify-content-between small mb-1">
+          <span class="fw-medium">{{ c.ten }} <small class="text-muted">({{ c.soDon }} đơn)</small></span><span>{{ formatMoney(c.doanhThu) }} · {{ pct(c.pct) }}</span>
+        </div>
+        <div class="progress tk-progress"><div class="progress-bar" :style="{ width: c.pct + '%' }"></div></div>
+      </div>
+    </section>
 
     <!-- Bấm thẻ "Doanh thu thực tế": xem phân tách doanh thu Tiền mặt (gồm COD) & Doanh thu Chuyển khoản -->
     <BaseModal v-if="doanhThuMo" :title="`Doanh thu thực tế (${moTaKhoang})`" size="lg" @close="doanhThuMo = false">

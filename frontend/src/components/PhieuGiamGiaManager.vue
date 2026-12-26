@@ -266,6 +266,9 @@ async function confirmToggle() {
         <button type="button" class="ad-btn" @click="resetFilters">
           <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Đặt lại bộ lọc
         </button>
+        <button type="button" class="ad-btn" data-testid="pgg-hieu-qua" @click="router.push('/phieu-giam-gia/hieu-qua')">
+          <i class="bi bi-graph-up" aria-hidden="true"></i> Hiệu quả phiếu
+        </button>
         <button type="button" class="ad-btn" @click="exportFile">
           <i class="bi bi-file-earmark-excel" aria-hidden="true"></i> Xuất Excel
         </button>

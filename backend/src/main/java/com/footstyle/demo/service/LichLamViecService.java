@@ -59,6 +59,13 @@ public class LichLamViecService {
         this.dongHo = dongHo;
     }
 
+    private KhoChiNhanh kho;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setKho(KhoChiNhanh kho) {
+        this.kho = kho;
+    }
+
     LocalDate homNay() {
         return LocalDate.now(dongHo);
     }
@@ -268,9 +275,10 @@ public class LichLamViecService {
                 return "Trùng giờ với " + khac.getTenCa() + " (" + khac.getGioBatDau().format(GIO) + " - " + khac.getGioKetThuc().format(GIO) + ").";
             }
         }
-        // Mỗi ca trong ngày chỉ một nhân viên
+        // Mỗi ca trong ngày, mỗi chi nhánh chỉ một nhân viên
         for (LichLamViec co : lichRepo.findByNgayLamBetween(ngay, ngay)) {
-            if (co.getCaLamViec().getId().equals(ca.getId()) && !co.getNhanVien().getId().equals(nv.getId())) {
+            if (co.getCaLamViec().getId().equals(ca.getId()) && !co.getNhanVien().getId().equals(nv.getId())
+                    && (kho == null || kho.cungChiNhanh(co.getNhanVien().getId(), nv.getId()))) {
                 return ca.getTenCa() + " ngày này đã xếp cho " + co.getNhanVien().getHoTen() + " (mỗi ca chỉ một nhân viên).";
             }
         }

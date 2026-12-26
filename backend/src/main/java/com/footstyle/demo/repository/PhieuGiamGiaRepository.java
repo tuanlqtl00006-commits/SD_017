@@ -10,7 +10,25 @@ public interface PhieuGiamGiaRepository extends JpaRepository<PhieuGiamGia, Inte
 
     boolean existsByMaPhieuIgnoreCase(String maPhieu);
 
+    /** Các phiếu có mã bắt đầu bằng dau (hạng thành viên: tìm phiếu ưu đãi đã tặng). */
+    List<PhieuGiamGia> findByMaPhieuStartingWith(String dau);
+
     java.util.Optional<PhieuGiamGia> findFirstByMaPhieuIgnoreCase(String maPhieu);
+
+    /**
+     * Đọc phiếu và KHÓA dòng tới hết giao dịch, gọi TRƯỚC khi kiểm tra điều kiện rồi dùng phiếu: một khách thanh toán hai đơn cùng lúc
+     * không dùng được phiếu cá nhân hai lần / vượt giới hạn mỗi khách; sửa phiếu không ghi đè số lượt vừa bán.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select p from PhieuGiamGia p where p.id = :id")
+    java.util.Optional<PhieuGiamGia> khoaTheoId(@org.springframework.data.repository.query.Param("id") Integer id);
+
+    @org.springframework.data.jpa.repository.Query("select p.id from PhieuGiamGia p where upper(p.maPhieu) = upper(:ma)")
+    java.util.Optional<Integer> idTheoMa(@org.springframework.data.repository.query.Param("ma") String ma);
+
+    default java.util.Optional<PhieuGiamGia> khoaTheoMa(String ma) {
+        return idTheoMa(ma).flatMap(this::khoaTheoId);
+    }
 
     /**
      * Bán hàng: tăng lượt đã dùng CÓ ĐIỀU KIỆN (chỉ khi phiếu còn lượt). Trả về 0 nếu phiếu vừa hết lượt (2 máy cùng dùng lượt cuối).
